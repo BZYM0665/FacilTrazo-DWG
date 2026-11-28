@@ -17,7 +17,7 @@ Solo equipos de 64 bits (x86-64). `SHA256SUMS.txt` trae la huella de cada archiv
 ## Cómo instalar o abrir
 
 - **Windows (instalador):** ábralo y espere: se instala solo para su usuario (sin permisos de administrador), crea accesos directos y abre el programa. No permite elegir la carpeta; para eso use el portable.
-- **Windows (portable):** ábralo directamente. Guarda sus ajustes en la carpeta `FacilTrazo-datos`, que queda junto al archivo.
+- **Windows (portable):** ábralo directamente. Guarda sus ajustes en la carpeta `FacilTrazo-datos`, que queda junto al archivo. **Puede tardar en abrir:** cada vez primero se descomprime, y mientras tanto no muestra nada; haga doble clic una sola vez y espere (en una prueba demoró menos de un minuto; depende del equipo).
 - **Ubuntu / Linux Mint / Debian:** en una terminal, `sudo apt install ./FacilTrazo-1.0.5-Linux.deb` (en la carpeta donde lo descargó). Aparece en el menú de aplicaciones, categoría Gráficos. Para quitarlo: `sudo apt remove faciltrazo-escritorio`.
 - **AppImage (casi cualquier Linux):** `chmod +x FacilTrazo-1.0.5-Linux.AppImage` y luego ábralo con doble clic o `./FacilTrazo-1.0.5-Linux.AppImage`. En Ubuntu 22.04 o más nuevo y en Linux Mint puede pedir `libfuse2` (`sudo apt install libfuse2`; en Ubuntu 24.04 se llama `libfuse2t64`); si no quiere instalarlo, use `./FacilTrazo-1.0.5-Linux.AppImage --appimage-extract-and-run`. Los ajustes quedan en una carpeta `FacilTrazo-datos` junto al archivo.
 - **tar.gz:** `tar -xzf FacilTrazo-1.0.5-Linux.tar.gz`, entre a la carpeta y ejecute `./faciltrazo-escritorio`.

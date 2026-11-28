@@ -36,13 +36,14 @@ Las versiones de escritorio 1.0.5 traen el mismo programa (1.9.1 · rev27) dentr
 | Sistema | Archivo | Cómo se usa |
 |---|---|---|
 | Windows 10 y 11 | `FacilTrazo-1.0.5-Windows-instalador.exe` | Instalación de un clic, solo para su usuario (no pide permisos de administrador): queda en `%LOCALAPPDATA%\Programs\faciltrazo-escritorio` y crea accesos directos. No permite elegir la carpeta; para eso use el portable. |
-| Windows 10 y 11 | `FacilTrazo-1.0.5-Windows-portable.exe` | Un solo archivo, sin instalar. Guarda sus ajustes en una carpeta `FacilTrazo-datos` junto al archivo. |
+| Windows 10 y 11 | `FacilTrazo-1.0.5-Windows-portable.exe` | Un solo archivo, sin instalar. **Puede tardar en abrir:** primero se descomprime. Guarda sus ajustes en una carpeta `FacilTrazo-datos` junto al archivo. |
 | Ubuntu, Linux Mint, Debian y derivados | `FacilTrazo-1.0.5-Linux.deb` | En una terminal: `sudo apt install ./FacilTrazo-1.0.5-Linux.deb`. Queda en el menú de aplicaciones, categoría Gráficos. |
 | Casi cualquier Linux | `FacilTrazo-1.0.5-Linux.AppImage` | Archivo único sin instalar: dé permiso de ejecución (`chmod +x FacilTrazo-1.0.5-Linux.AppImage`) y ábralo. |
 | Casi cualquier Linux | `FacilTrazo-1.0.5-Linux.tar.gz` | Descomprima (`tar -xzf FacilTrazo-1.0.5-Linux.tar.gz`) y ejecute `faciltrazo-escritorio` dentro de la carpeta. |
 
 Notas:
 
+- **El portable de Windows puede tardar en abrir:** cada vez que se abre, primero se descomprime, y mientras tanto no muestra nada. Haga doble clic una sola vez y espere (en una prueba demoró menos de un minuto; depende del equipo).
 - **Windows:** los archivos no están firmados digitalmente, así que Windows SmartScreen puede mostrar «Windows protegió su PC». Para continuar: «Más información» → «Ejecutar de todas formas».
 - **AppImage en Ubuntu 22.04 o más nuevo y en Linux Mint:** puede pedir `libfuse2` (`sudo apt install libfuse2`; en Ubuntu 24.04 el paquete se llama `libfuse2t64`). Si no quiere instalarlo, ejecute el archivo con `--appimage-extract-and-run`.
 - **Comprobar la descarga:** el archivo `SHA256SUMS.txt` del Release trae la huella SHA-256 de cada archivo (en Windows: `certutil -hashfile archivo SHA256`; en Linux: `sha256sum archivo`).
