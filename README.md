@@ -1,6 +1,6 @@
 # FácilTrazo · Dibujo 2D
 
-> **▶ Abrir FácilTrazo en el navegador:** https://bzym0665.github.io/FacilTrazo-DWG/\
+> **▶ Abrir FácilTrazo en el navegador:** <https://bzym0665.github.io/FacilTrazo-DWG/><br>
 > No hay que descargar ni instalar nada. Se recomienda Chrome o Edge.
 
 Programa de dibujo técnico 2D compatible con DWG/DXF de AutoCAD, pensado para personas de habla hispana de América Latina. **Es gratuito.**
