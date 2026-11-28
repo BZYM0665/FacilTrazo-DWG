@@ -1,0 +1,11 @@
+{
+  "name": "faciltrazo-armado-escritorio",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Herramientas para armar los paquetes de escritorio de FácilTrazo",
+  "dependencies": {
+    "@electron/asar": "4.3.4",
+    "electron-builder": "26.18.0",
+    "resedit": "3.1.1"
+  }
+}

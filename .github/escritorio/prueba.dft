@@ -1,0 +1,349 @@
+{
+  "version": 70,
+  "layers": [
+    {
+      "id": "0",
+      "name": "0",
+      "color": "#ffffff",
+      "visible": true,
+      "locked": false,
+      "lineWeight": "0.25"
+    }
+  ],
+  "activeLayerId": "0",
+  "entities": [
+    {
+      "id": 1,
+      "layerId": "0",
+      "color": "bylayer",
+      "lineWeight": "bylayer",
+      "lineType": "bylayer",
+      "type": "circle",
+      "center": {
+        "x": 0,
+        "y": 0
+      },
+      "radius": 50
+    },
+    {
+      "id": 2,
+      "layerId": "0",
+      "lineWeight": "bylayer",
+      "lineType": "bylayer",
+      "type": "dimension",
+      "dimType": "radiusline",
+      "p1": {
+        "x": 43.30127018922194,
+        "y": 24.999999999999996
+      },
+      "radius": 50,
+      "center": {
+        "x": 0,
+        "y": 0
+      },
+      "textHeight": 8,
+      "arrowSize": 6
+    },
+    {
+      "id": 3,
+      "layerId": "0",
+      "color": "bylayer",
+      "lineWeight": "bylayer",
+      "lineType": "bylayer",
+      "type": "circle",
+      "center": {
+        "x": 200,
+        "y": 0
+      },
+      "radius": 40
+    },
+    {
+      "id": 4,
+      "layerId": "0",
+      "lineWeight": "bylayer",
+      "lineType": "bylayer",
+      "type": "dimension",
+      "dimType": "diameter",
+      "p1": {
+        "x": 230.37026409461185,
+        "y": 26.031654938238738
+      },
+      "radius": 40,
+      "center": {
+        "x": 200,
+        "y": 0
+      },
+      "p2": {
+        "x": 270,
+        "y": 60
+      },
+      "textHeight": 8,
+      "arrowSize": 6
+    },
+    {
+      "id": 5,
+      "layerId": "0",
+      "color": "bylayer",
+      "lineWeight": "bylayer",
+      "lineType": "bylayer",
+      "type": "arc",
+      "center": {
+        "x": 380,
+        "y": 0
+      },
+      "radius": 50,
+      "startAngle": 0,
+      "endAngle": 1.5707963267948966,
+      "start": {
+        "x": 430,
+        "y": 0
+      },
+      "end": {
+        "x": 380,
+        "y": 50
+      }
+    },
+    {
+      "id": 6,
+      "layerId": "0",
+      "lineWeight": "bylayer",
+      "lineType": "bylayer",
+      "type": "dimension",
+      "dimType": "radial",
+      "p1": {
+        "x": 417.6288347353439,
+        "y": 32.925230393425906
+      },
+      "radius": 50,
+      "center": {
+        "x": 380,
+        "y": 0
+      },
+      "p2": {
+        "x": 460,
+        "y": 70
+      },
+      "textHeight": 8,
+      "arrowSize": 6
+    },
+    {
+      "id": 7,
+      "layerId": "0",
+      "color": "bylayer",
+      "lineWeight": "bylayer",
+      "lineType": "bylayer",
+      "type": "ellipse",
+      "center": {
+        "x": 0,
+        "y": -200
+      },
+      "ux": 56.381557247154504,
+      "uy": 20.521208599540124,
+      "vx": -10.260604299770064,
+      "vy": 28.190778623577256,
+      "t0": 0,
+      "t1": 6.283185307179586
+    },
+    {
+      "id": 8,
+      "layerId": "0",
+      "color": "bylayer",
+      "lineWeight": "bylayer",
+      "lineType": "bylayer",
+      "type": "ellipse",
+      "center": {
+        "x": 200,
+        "y": -200
+      },
+      "ux": 61.23724356957945,
+      "uy": 0,
+      "vx": 0,
+      "vy": 35.35533905932738,
+      "t0": 0,
+      "t1": 6.283185307179586
+    },
+    {
+      "id": 9,
+      "layerId": "0",
+      "color": "bylayer",
+      "lineWeight": "bylayer",
+      "lineType": "bylayer",
+      "type": "ellipse",
+      "center": {
+        "x": 350,
+        "y": -200
+      },
+      "ux": -30.61862178478971,
+      "uy": 53.033008588991066,
+      "vx": -30.61862178478973,
+      "vy": -17.67766952966368,
+      "t0": 0,
+      "t1": 6.283185307179586
+    },
+    {
+      "id": 10,
+      "layerId": "0",
+      "color": "bylayer",
+      "lineWeight": "bylayer",
+      "lineType": "bylayer",
+      "type": "ellipse",
+      "center": {
+        "x": 500,
+        "y": -200
+      },
+      "ux": 30.61862178478973,
+      "uy": 53.03300858899106,
+      "vx": -30.618621784789724,
+      "vy": 17.677669529663692,
+      "t0": 0,
+      "t1": 6.283185307179586
+    },
+    {
+      "id": 11,
+      "layerId": "0",
+      "color": "bylayer",
+      "lineWeight": "bylayer",
+      "lineType": "bylayer",
+      "type": "ellipse",
+      "center": {
+        "x": 650,
+        "y": -200
+      },
+      "ux": -5.447803446821492,
+      "uy": 60.99443775955967,
+      "vx": -48.104796409555675,
+      "vy": -4.2965471166680285,
+      "t0": 0,
+      "t1": 6.283185307179586,
+      "circuloEnCara": true
+    },
+    {
+      "id": 12,
+      "layerId": "0",
+      "color": "bylayer",
+      "lineWeight": "bylayer",
+      "lineType": "bylayer",
+      "type": "ellipse",
+      "center": {
+        "x": 800,
+        "y": -200
+      },
+      "ux": 7.024393586862712,
+      "uy": 60.83303292403595,
+      "vx": -48.186942465242666,
+      "vy": 5.564148840746583,
+      "t0": 0,
+      "t1": 6.283185307179586,
+      "circuloEnCara": true
+    },
+    {
+      "id": 13,
+      "layerId": "0",
+      "lineWeight": "bylayer",
+      "lineType": "bylayer",
+      "type": "dimension",
+      "dimType": "aligned",
+      "isoPrefix": "R",
+      "p1": {
+        "x": 200,
+        "y": -200
+      },
+      "p2": {
+        "x": 243.30127018922195,
+        "y": -175
+      },
+      "p3": {
+        "x": 200,
+        "y": -200
+      },
+      "obl": {
+        "x": -0.8660254037844387,
+        "y": 0.49999999999999994
+      },
+      "textHeight": 8,
+      "arrowSize": 6
+    },
+    {
+      "id": 14,
+      "layerId": "0",
+      "lineWeight": "bylayer",
+      "lineType": "bylayer",
+      "type": "dimension",
+      "dimType": "aligned",
+      "isoPrefix": "Ø",
+      "p1": {
+        "x": 393.30127018922195,
+        "y": -225
+      },
+      "p2": {
+        "x": 306.69872981077805,
+        "y": -175
+      },
+      "p3": {
+        "x": 350,
+        "y": -79.58548115672622
+      },
+      "obl": {
+        "x": 6.123233995736766e-17,
+        "y": 1
+      },
+      "textHeight": 8,
+      "arrowSize": 6
+    },
+    {
+      "id": 15,
+      "layerId": "0",
+      "lineWeight": "bylayer",
+      "lineType": "bylayer",
+      "type": "dimension",
+      "dimType": "aligned",
+      "p1": {
+        "x": 0,
+        "y": 100
+      },
+      "p2": {
+        "x": 200,
+        "y": 100
+      },
+      "p3": {
+        "x": 100,
+        "y": 130
+      },
+      "textHeight": 8,
+      "arrowSize": 6
+    },
+    {
+      "id": 16,
+      "layerId": "0",
+      "color": "bylayer",
+      "lineWeight": "bylayer",
+      "lineType": "bylayer",
+      "type": "line",
+      "p1": {
+        "x": 0,
+        "y": 0
+      },
+      "p2": {
+        "x": 77,
+        "y": 77
+      }
+    }
+  ],
+  "units": {
+    "unitType": "mm",
+    "precision": 2,
+    "angleFormat": "deg",
+    "lineTypeScale": 1,
+    "ltReal": false,
+    "ltPat": null,
+    "hideWipeouts": false
+  },
+  "dimSettings": {
+    "textHeight": 2,
+    "arrowSize": 1,
+    "color": "#00d0ff",
+    "showUnit": true,
+    "trimZeros": true,
+    "annoAuto": false
+  }
+}

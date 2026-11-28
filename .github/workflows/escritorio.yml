@@ -1,0 +1,132 @@
+# Arma los paquetes de FácilTrazo de escritorio 1.0.5, los prueba en Windows y deja el
+# Release en BORRADOR. Solo corre a mano (pestaña Actions → "Run workflow") y no publica nada:
+# el borrador se publica desde la página Releases con el botón "Publish release".
+name: Armar descargables de escritorio
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  # commit del programa que va dentro (1.9.1 · rev27)
+  PROGRAMA_COMMIT: d0f728b347ac9d9651ca39fdfa27136f6cce1daf
+  ETIQUETA: escritorio-v1.0.5
+
+jobs:
+  armar:
+    name: Armar los paquetes
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ env.PROGRAMA_COMMIT }}
+          path: programa
+          sparse-checkout: index.html
+          sparse-checkout-cone-mode: false
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Herramientas
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y squashfs-tools 7zip
+          npm ci --prefix .github/escritorio --no-audit --no-fund
+
+      - name: Bajar la versión 1.0.3
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release download escritorio-v1.0.3 -R "$GITHUB_REPOSITORY" -D base -p '*Linux*' -p '*Windows-instalador.exe'
+
+      - name: Paquetes de Linux
+        run: python3 .github/escritorio/armar.py linux
+
+      - name: Instalador y portable de Windows
+        run: python3 .github/escritorio/armar.py windows
+
+      - name: Huellas SHA-256
+        run: cd salida && sha256sum FacilTrazo-* > SHA256SUMS.txt && cat SHA256SUMS.txt
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: paquetes
+          path: salida/
+          compression-level: 0
+          retention-days: 3
+
+  probar-windows:
+    name: Probar en Windows
+    needs: armar
+    runs-on: windows-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: paquetes
+          path: salida
+
+      - name: Instalar
+        shell: pwsh
+        run: |
+          $p = Start-Process -FilePath "salida\FacilTrazo-1.0.5-Windows-instalador.exe" -ArgumentList '/S' -Wait -PassThru
+          if ($p.ExitCode -ne 0) { throw "el instalador devolvió $($p.ExitCode)" }
+          $exe = Get-ChildItem "$env:LOCALAPPDATA\Programs" -Recurse -Filter FacilTrazo.exe | Select-Object -First 1
+          if (-not $exe) { throw "no quedó instalado" }
+          "EXE=$($exe.FullName)" >> $env:GITHUB_ENV
+          Write-Host "::notice::Instalado en %LOCALAPPDATA%\Programs\$($exe.Directory.Name)"
+
+      - name: Abrir el programa instalado
+        run: node .github/escritorio/probar.mjs "$env:EXE" 9222
+
+      - name: Abrir el portable
+        run: node .github/escritorio/probar.mjs salida\FacilTrazo-1.0.5-Windows-portable.exe 9223
+
+      - name: Desinstalar
+        shell: pwsh
+        run: |
+          $des = Join-Path (Split-Path $env:EXE) 'Uninstall FacilTrazo.exe'
+          Start-Process -FilePath $des -ArgumentList '/S' -Wait
+          for ($i = 0; $i -lt 60 -and (Test-Path $env:EXE); $i++) { Start-Sleep -Seconds 2 }
+          if (Test-Path $env:EXE) { throw "no se desinstaló" }
+          Write-Host "::notice::Desinstalado sin problemas"
+
+  borrador:
+    name: Dejar el Release en borrador
+    needs: probar-windows
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: paquetes
+          path: salida
+
+      - name: Crear el borrador
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if es_borrador=$(gh release view "$ETIQUETA" -R "$GITHUB_REPOSITORY" --json isDraft -q .isDraft 2>/dev/null); then
+            if [ "$es_borrador" != "true" ]; then echo "::error::$ETIQUETA ya está publicada"; exit 1; fi
+            gh release delete "$ETIQUETA" -R "$GITHUB_REPOSITORY" --yes
+          fi
+          gh release create "$ETIQUETA" salida/* -R "$GITHUB_REPOSITORY" --draft --target "$PROGRAMA_COMMIT" \
+            --title "FácilTrazo Escritorio 1.0.5" --notes-file .github/escritorio/Descripcion_release_escritorio_1.0.5.md
+          {
+            echo "## Borrador listo"
+            echo "Abra la página **Releases** del repositorio, entre al borrador «FácilTrazo Escritorio 1.0.5» y pulse **Publish release**."
+          } >> "$GITHUB_STEP_SUMMARY"
