@@ -28,15 +28,15 @@ Corre completo en el navegador (Windows, Linux y otros sistemas) y se puede inst
 
 ## Descargar para el computador
 
-Las versiones de escritorio son el mismo programa dentro de una ventana propia, y no necesitan internet. Se descargan desde **[Releases](https://github.com/BZYM0665/FacilTrazo-DWG/releases/latest)**, en la lista «Assets». Son para equipos de 64 bits (x86-64).
+Las versiones de escritorio 1.0.5 traen el mismo programa (1.9.1 · rev27) dentro de una ventana propia, y no necesitan internet. Se descargan desde **[Releases](https://github.com/BZYM0665/FacilTrazo-DWG/releases/latest)**, en la lista «Assets». Son para equipos de 64 bits (x86-64).
 
 | Sistema | Archivo | Cómo se usa |
 |---|---|---|
-| Windows 10 y 11 | `FacilTrazo-1.0.3-Windows-instalador.exe` | Instalación de un clic, solo para su usuario (no pide permisos de administrador): queda en `%LOCALAPPDATA%\Programs\FacilTrazo` y crea accesos directos. No permite elegir la carpeta; para eso use el portable. |
-| Windows 10 y 11 | `FacilTrazo-1.0.3-Windows-portable.exe` | Un solo archivo, sin instalar. Guarda sus ajustes en una carpeta `FacilTrazo-datos` junto al archivo. |
-| Ubuntu, Linux Mint, Debian y derivados | `FacilTrazo-1.0.3-Linux.deb` | En una terminal: `sudo apt install ./FacilTrazo-1.0.3-Linux.deb`. Queda en el menú de aplicaciones, categoría Gráficos. |
-| Casi cualquier Linux | `FacilTrazo-1.0.3-Linux.AppImage` | Archivo único sin instalar: dé permiso de ejecución (`chmod +x FacilTrazo-1.0.3-Linux.AppImage`) y ábralo. |
-| Casi cualquier Linux | `FacilTrazo-1.0.3-Linux.tar.gz` | Descomprima (`tar -xzf FacilTrazo-1.0.3-Linux.tar.gz`) y ejecute `faciltrazo-escritorio` dentro de la carpeta. |
+| Windows 10 y 11 | `FacilTrazo-1.0.5-Windows-instalador.exe` | Instalación de un clic, solo para su usuario (no pide permisos de administrador): queda en `%LOCALAPPDATA%\Programs\faciltrazo-escritorio` y crea accesos directos. No permite elegir la carpeta; para eso use el portable. |
+| Windows 10 y 11 | `FacilTrazo-1.0.5-Windows-portable.exe` | Un solo archivo, sin instalar. Guarda sus ajustes en una carpeta `FacilTrazo-datos` junto al archivo. |
+| Ubuntu, Linux Mint, Debian y derivados | `FacilTrazo-1.0.5-Linux.deb` | En una terminal: `sudo apt install ./FacilTrazo-1.0.5-Linux.deb`. Queda en el menú de aplicaciones, categoría Gráficos. |
+| Casi cualquier Linux | `FacilTrazo-1.0.5-Linux.AppImage` | Archivo único sin instalar: dé permiso de ejecución (`chmod +x FacilTrazo-1.0.5-Linux.AppImage`) y ábralo. |
+| Casi cualquier Linux | `FacilTrazo-1.0.5-Linux.tar.gz` | Descomprima (`tar -xzf FacilTrazo-1.0.5-Linux.tar.gz`) y ejecute `faciltrazo-escritorio` dentro de la carpeta. |
 
 Notas:
 
@@ -44,6 +44,7 @@ Notas:
 - **AppImage en Ubuntu 22.04 o más nuevo y en Linux Mint:** puede pedir `libfuse2` (`sudo apt install libfuse2`; en Ubuntu 24.04 el paquete se llama `libfuse2t64`). Si no quiere instalarlo, ejecute el archivo con `--appimage-extract-and-run`.
 - **Comprobar la descarga:** el archivo `SHA256SUMS.txt` del Release trae la huella SHA-256 de cada archivo (en Windows: `certutil -hashfile archivo SHA256`; en Linux: `sha256sum archivo`).
 - **Desinstalar:** en Windows, desde «Aplicaciones instaladas»; en Ubuntu/Mint, `sudo apt remove faciltrazo-escritorio`. Los archivos portables se borran como cualquier otro archivo.
+- El instalador no asocia los archivos `.dft` al programa: para abrir uno desde el explorador use «Abrir con».
 - No hay versión para macOS ni para equipos ARM.
 
 ## Conexión con IA (opcional)
@@ -57,7 +58,7 @@ FácilTrazo puede trabajar junto a una IA que usted ya use. Se activa en **⚙ C
 
 ### Instalar el conector (Claude Desktop)
 
-Necesita **Claude Desktop** y FácilTrazo **rev27 o más nueva** (la versión se ve arriba a la izquierda, por ejemplo «v1.9.1 · rev27»). Es la versión de esta página; las descargas para el computador 1.0.3 traen una anterior (rev18), donde las funciones nuevas del conector no están disponibles. No hace falta instalar Node.js: el conector usa el que trae Claude Desktop.
+Necesita **Claude Desktop** y FácilTrazo **rev27 o más nueva** (la versión se ve arriba a la izquierda, por ejemplo «v1.9.1 · rev27»). Con versiones anteriores las funciones nuevas del conector no están disponibles. No hace falta instalar Node.js: el conector usa el que trae Claude Desktop.
 
 1. Descargue **[FacilTrazo_conector_Claude_1.2.0.mcpb](https://github.com/BZYM0665/FacilTrazo-DWG/raw/main/conector/FacilTrazo_conector_Claude_1.2.0.mcpb)** (296.001 bytes). Para comprobar la descarga, su huella SHA-256 debe ser `cb2101c9006deaa3f52483e6584396ca0ed33d8ca4051ee84233137152f208d0`.
 2. En Claude Desktop abra **Configuración → Aplicación de escritorio → Extensiones** (botón «Gestionar») → **Configuración avanzada**. En la sección «Extension Developer» (desarrollador de extensiones) pulse **Install Extension…** (instalar extensión) y elija el archivo. También puede arrastrar el archivo a esa pantalla. En Windows, el doble clic puede abrir el Bloc de notas si ese tipo de archivo no está asociado a ningún programa: use el botón. Los nombres exactos de las pantallas pueden cambiar con la versión de Claude Desktop.
