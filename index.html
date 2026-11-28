@@ -289,7 +289,7 @@ body.resizing-v{cursor:row-resize;user-select:none}
 <div class="app">
   <div class="topbar">
     <div class="logo-wrapper">
-      <div class="logo" id="logo-btn" title="Menú de archivo: Nuevo, Guardar, Guardar como, Abrir (también DWG y DXF), Mis dibujos">FácilTrazo <span class="version" id="app-version" title="Versión del programa: 1.9.1-rev26">v1.9.1 · rev26</span><span class="logo-filename" id="logo-filename"></span></div>
+      <div class="logo" id="logo-btn" title="Menú de archivo: Nuevo, Guardar, Guardar como, Abrir (también DWG y DXF), Mis dibujos">FácilTrazo <span class="version" id="app-version" title="Versión del programa: 1.9.1-rev27">v1.9.1 · rev27</span><span class="logo-filename" id="logo-filename"></span></div>
       <div class="logo-menu" id="logo-menu">
         <div class="logo-menu-filename" id="logo-menu-filename"></div>
         <div class="logo-menu-item" data-action="new"><span class="icon">🆕</span> Nuevo dibujo</div>
@@ -788,7 +788,7 @@ body.resizing-v{cursor:row-resize;user-select:none}
     <div class="modal-field"><label>¿En qué unidad está dibujado el plano?</label>
       <select id="import-unit"><option value="mm">Milímetros (mm)</option><option value="cm">Centímetros (cm)</option><option value="m">Metros (m)</option><option value="in">Pulgadas (in)</option><option value="ft">Pies (ft)</option></select>
       <div class="hint" id="import-size"></div>
-      <div class="hint" id="import-note" style="color:#f59e0b;display:none"></div>
+      <div class="hint" id="import-note" role="alert" style="color:#ffc04d;border:1px solid #f59e0b;background:rgba(245,158,11,.13);border-radius:6px;padding:8px 10px;margin-top:7px;font-size:12px;line-height:1.45;display:none"></div>
     </div>
     <div class="modal-field"><label>Cómo abrirlo</label>
       <div class="radio-group">
@@ -9196,7 +9196,7 @@ async function startCadImport(file,mode){
     const r=await readCadFileToDxfText(file);
     // rev23: si lo guardó FácilTrazo y no se tocó fuera, se recupera el documento completo
     if(mode==='open'&&typeof window.__ftPayloadOpen==='function'){let hecho=false;try{hecho=await window.__ftPayloadOpen(r.text,file,srcH)}catch(e5){console.warn('Paquete FácilTrazo:',e5)}if(hecho){hideBusy();return}}
-    const info=CadImport.inspect(r.text);
+    const info=cadInspect(r.text);
     hideBusy();
     importContext={file,mode,text:r.text,kind:r.kind,info,lector:r.lector,handle:srcH};
     openImportModal();
@@ -9206,24 +9206,66 @@ async function startCadImport(file,mode){
     openConfirmModal('⚠ No se pudo abrir el plano',err.message,()=>{});
   }
 }
+// rev27: aviso de unidad más estricto. Se mide lo realmente dibujado (no solo lo que dice la cabecera del archivo)
+// y se desconfía de todo plano que quede de más de 1 km o de menos de 5 cm.
+const IMPORT_MAX_M=1000,IMPORT_MIN_M=0.05;
+function cadRealSpan(text){
+  if(!text||text.length>120e6)return null;   // archivos enormes: basta la cabecera
+  try{
+    const res=CadImport.convert(text,{unitFactor:1});
+    const x0=[],y0=[],x1=[],y1=[];
+    for(const e of res.entities){let k=null;try{k=computeEntityBBox(e)}catch(err){}if(!k||!k.every(Number.isFinite))continue;x0.push(k[0]);y0.push(k[1]);x1.push(k[2]);y1.push(k[3])}
+    if(!x0.length)return null;
+    // se descarta el 1 % extremo: una figura suelta muy lejos no cambia el resultado
+    const q=(v,f)=>{v.sort((a,b)=>a-b);return v[Math.round(f*(v.length-1))]};
+    return{w:q(x1,0.99)-q(x0,0.01),h:q(y1,0.99)-q(y0,0.01)};
+  }catch(err){console.warn('No se pudo medir el plano:',err);return null}
+}
+function cadInspect(text){const info=CadImport.inspect(text);info.real=cadRealSpan(text);return info}
+function importSize(info){
+  if(info.real&&Math.max(info.real.w,info.real.h)>0)return info.real;
+  if(info.extmin&&info.extmax){const w=Math.abs(info.extmax.x-info.extmin.x),h=Math.abs(info.extmax.y-info.extmin.y);if(Math.max(w,h)>0&&Math.max(w,h)<1e15)return{w,h}}
+  return null;
+}
+function fmtImportM(m){return m>=1000?(m/1000).toLocaleString('es-CL',{maximumFractionDigits:1})+' km':m.toLocaleString('es-CL',{maximumFractionDigits:m<1?3:m<10?2:1})+' m'}
+function unitWord(u){return String(UNIT_NAMES[u]||u).toLowerCase()}
 function suggestImportUnit(info){
-  const declared=info.units;
-  if(!info.extmin||!info.extmax)return{unit:declared||'mm',note:''};
-  const span=Math.max(Math.abs(info.extmax.x-info.extmin.x),Math.abs(info.extmax.y-info.extmin.y));
-  const toM=u=>span*UNIT_FACTORS[u]/1000;
-  if(declared&&toM(declared)<=5000&&toM(declared)>=0.05)return{unit:declared,note:''};
-  // La unidad declarada da un tamaño absurdo: se propone la más razonable (prioridad mm/cm/m)
-  for(const u of['mm','cm','m']){const m=toM(u);if(m>=0.05&&m<=5000)return{unit:u,note:declared?`El archivo declara "${UNIT_NAMES[declared]||declared}", pero con esa unidad el dibujo mediría ${toM(declared).toLocaleString('es-CL',{maximumFractionDigits:2})} m. Se propone ${UNIT_NAMES[u]}: revíselo.`:''}}
-  return{unit:declared||'mm',note:''};
+  const declared=info.units,size=importSize(info);
+  if(!size)return{unit:declared||'mm',note:''};
+  const span=Math.max(size.w,size.h),toM=u=>span*UNIT_FACTORS[u]/1000,ok=u=>toM(u)>=IMPORT_MIN_M&&toM(u)<=IMPORT_MAX_M;
+  if(declared&&ok(declared))return{unit:declared,note:''};
+  const pick=['mm','cm','m'].find(ok);
+  if(declared){
+    const por=toM(declared)>IMPORT_MAX_M?'demasiado grande':'demasiado pequeño';
+    if(pick)return{unit:pick,note:`⚠ Revise la unidad. El archivo declara ${unitWord(declared)}, pero así el dibujo mediría ${fmtImportM(toM(declared))} (${por}). Se propone ${unitWord(pick)}: mediría ${fmtImportM(toM(pick))}.`};
+    return{unit:declared,note:`⚠ Revise la unidad: en ${unitWord(declared)} el dibujo mediría ${fmtImportM(toM(declared))} (${por}).`};
+  }
+  const u=pick||'mm';
+  return{unit:u,note:pick?'':`⚠ Revise la unidad: en ${unitWord(u)} el dibujo mediría ${fmtImportM(toM(u))}.`};
+}
+// Resumen para quien abre sin el cuadro de diálogo (conexión con IA)
+function importUnitReport(info,unit,sug,elegida){
+  const size=importSize(info),out={usada:unit,declarada:info.units||null};
+  if(size){const k=UNIT_FACTORS[unit]/1000;out.tamano_m=[+(size.w*k).toFixed(3),+(size.h*k).toFixed(3)]}
+  const m=size?Math.max(size.w,size.h)*UNIT_FACTORS[unit]/1000:null;
+  if(!elegida&&sug.note)out.aviso=sug.note;
+  else if(m!==null&&(m>IMPORT_MAX_M||m<IMPORT_MIN_M))out.aviso=`⚠ Revise la unidad: en ${unitWord(unit)} el dibujo mide ${fmtImportM(m)}.`;
+  return out;
 }
 function updateImportSizePreview(){
   if(!importContext)return;
-  const u=document.getElementById('import-unit').value;const info=importContext.info;
-  const el=document.getElementById('import-size');
-  if(!info.extmin||!info.extmax){el.textContent='Tamaño del dibujo: no informado por el archivo';return}
-  const w=Math.abs(info.extmax.x-info.extmin.x)*UNIT_FACTORS[u]/1000,h=Math.abs(info.extmax.y-info.extmin.y)*UNIT_FACTORS[u]/1000;
-  const f=v=>v.toLocaleString('es-CL',{maximumFractionDigits:v<10?2:1});
-  el.textContent=`Con esta unidad, el dibujo mide aprox. ${f(w)} m × ${f(h)} m`;
+  const u=document.getElementById('import-unit').value,info=importContext.info,size=importSize(info);
+  const el=document.getElementById('import-size'),note=document.getElementById('import-note'),btn=document.getElementById('import-accept');
+  const sug=suggestImportUnit(info);let txt=sug.note,raro=false;
+  if(!size)el.textContent='Tamaño del dibujo: no informado por el archivo';
+  else{
+    const w=size.w*UNIT_FACTORS[u]/1000,h=size.h*UNIT_FACTORS[u]/1000,m=Math.max(w,h);
+    el.textContent=`Con esta unidad, el dibujo mide aprox. ${fmtImportM(w)} × ${fmtImportM(h)}`;
+    raro=m>IMPORT_MAX_M||m<IMPORT_MIN_M;
+    if(u!==sug.unit)txt=raro?`⚠ Revise la unidad: en ${unitWord(u)} el dibujo mide ${fmtImportM(m)} (${m>IMPORT_MAX_M?'demasiado grande':'demasiado pequeño'}).`:'';
+  }
+  note.textContent=txt;note.style.display=txt?'block':'none';
+  if(btn)btn.textContent=raro?'Abrir de todos modos':'Abrir';
 }
 function openImportModal(){
   const c=importContext;
@@ -9231,7 +9273,6 @@ function openImportModal(){
   document.getElementById('import-file').textContent=`${c.file.name} · ${c.kind}${c.info.version?' '+c.info.version:''}`;
   document.getElementById('import-declared').textContent=c.info.units?`Unidad declarada en el archivo: ${UNIT_NAMES[c.info.units]||c.info.units}`:'El archivo no declara unidad';
   document.getElementById('import-unit').value=sug.unit;
-  const note=document.getElementById('import-note');note.textContent=sug.note;note.style.display=sug.note?'block':'none';
   document.querySelectorAll('input[name="import-mode"]').forEach(r=>r.checked=r.value===c.mode);
   updateImportSizePreview();
   document.getElementById('import-modal').classList.add('visible');
@@ -15545,6 +15586,7 @@ function switchTo(i){
   if(i===act||!tabs[i])return;
   if(app.tool&&app.tool.cancel)try{app.tool.cancel()}catch(e){}
   if(document.querySelector('.modal-overlay.visible'))return;
+  if(window.__ftTabDirty)window.__ftTabDirty({d:raw,active:true});   // rev27: deja al día la marca «sin guardar» del que se deja
   const cur=tabs[act];snapGlobals(cur);
   const t=tabs[i];act=i;
   Object.assign(unitsSettings,clone(t.units));Object.assign(dimSettings,clone(t.dims));
@@ -15555,7 +15597,7 @@ function switchTo(i){
   try{renderSpaceTabs()}catch(e){}
   onChange();renderDocTabs();setMsg('Dibujo activo: '+t.fileName);
 }
-function closeTab(i){
+function closeTab(i,force){
   const t=tabs[i];if(!t)return;
   const doClose=()=>{
     if(tabs.length===1){
@@ -15566,10 +15608,11 @@ function closeTab(i){
     tabs.splice(i,1);if(act>i)act--;renderDocTabs();setMsg('Dibujo cerrado: '+t.fileName);
   };
   const has=t.d.entities.length||(t.d.layouts||[]).some(L=>(L.entities||[]).length);
-  if(has&&typeof openConfirmModal==='function')openConfirmModal('¿Cerrar "'+t.fileName+'"?','Si no lo guardó, se pierden los cambios de este dibujo. Los demás dibujos abiertos no se tocan.',doClose);
+  if(has&&force!==true&&typeof openConfirmModal==='function')openConfirmModal('¿Cerrar "'+t.fileName+'"?','Si no lo guardó, se pierden los cambios de este dibujo. Los demás dibujos abiertos no se tocan.',doClose);
   else doClose();
 }
 function newDrawing(){
+  if(window.__ftTabDirty)window.__ftTabDirty({d:raw,active:true});
   const cur=tabs[act];snapGlobals(cur);
   let k=2;while(tabs.some(x=>x.fileName==='dibujo-'+k+'.dft'||x.fileName==='dibujo-'+k+'.json'))k++;const nm='dibujo-'+k+'.dft';
   const d=createDocument();resetCadView();app.currentFileName=nm;
@@ -17877,10 +17920,13 @@ const DWG_VER_KEY='faciltrazo_dwg_version_v1';
 function lastDwgVer(){try{const v=localStorage.getItem(DWG_VER_KEY);return DWG_VERS.some(x=>x[0]===v)?v:'2018'}catch(e){return'2018'}}
 const nextPaint=()=>new Promise(r=>requestAnimationFrame(()=>setTimeout(r,30)));
 // Entrega el DWG listo: {blob, ver, stats, bytes}. Sirve también a "Guardar como" con extensión .dwg.
-window.__dwgMake=async function(ver){
+window.__dwgMake=async function(ver,opt){
   ver=ver||lastDwgVer();
-  let pl;try{pl=await window.__ftPayload()}catch(e){console.warn(e)}   // rev23: lleva dentro el documento completo de FácilTrazo
-  const dxf=window.__dxfMake(ver,pl);                    // mismo dibujo, en la versión pedida
+  let dxf=opt&&opt.dxf;                                  // rev27: DXF ya armado (para guardar solo una parte)
+  if(!dxf){
+    let pl;try{pl=await window.__ftPayload()}catch(e){console.warn(e)}   // rev23: lleva dentro el documento completo de FácilTrazo
+    dxf=window.__dxfMake(ver,pl);                        // mismo dibujo, en la versión pedida
+  }
   const dxfBytes=new Uint8Array(await dxf.blob.arrayBuffer());
   await ensureConv();
   let out;
@@ -18274,7 +18320,7 @@ applyG(false);
 // =====================================================================================
 (function(){
 'use strict';
-const BUILD='1.9.1-rev26';
+const BUILD='1.9.1-rev27';
 const KEY='faciltrazo_mcp_v1';
 const PORTS=[47821,47822,47823,47824,47825];
 let S={on:false,token:'',port:0};
@@ -18312,7 +18358,7 @@ const _redo=redo;redo=function(d){const r=_redo.apply(this,arguments);if(r)bump(
 const r3=v=>Math.round(v*1000)/1000;
 const P=p=>[r3(p.x),r3(p.y)];
 const DEG=Math.PI/180;
-const TIPO={line:'linea',polyline:'polilinea',rectangle:'rectangulo',circle:'circulo',arc:'arco',text:'texto',dimension:'cota',hatch:'achurado',refline:'linea_ref'};
+const TIPO={line:'linea',polyline:'polilinea',rectangle:'rectangulo',circle:'circulo',arc:'arco',ellipse:'elipse',text:'texto',dimension:'cota',hatch:'achurado',viewport:'ventana',refline:'linea_ref'};
 const TIPO_INV={};Object.keys(TIPO).forEach(k=>TIPO_INV[TIPO[k]]=k);
 const LT={continua:'continuous',continuous:'continuous',guiones:'dashed',dashed:'dashed',punteada:'dot',dot:'dot',punto_raya:'dashdot',dashdot:'dashdot',centro:'center',center:'center',oculta:'hidden',hidden:'hidden',fantasma:'phantom',phantom:'phantom'};
 const LT_ES={continuous:'continua',dashed:'guiones',dot:'punteada',dashdot:'punto_raya',center:'centro',hidden:'oculta',phantom:'fantasma'};
@@ -18363,6 +18409,7 @@ function entPoints(e){
     if(e.type==='arc'&&a1<=a0)a1+=Math.PI*2;
     for(let i=0;i<=24;i++){const a=a0+(a1-a0)*i/24;pts.push({x:e.center.x+Math.cos(a)*r,y:e.center.y+Math.sin(a)*r})}
   }
+  if(e.type==='ellipse'){try{for(const p of ellipseSamplePoints(e,72))pts.push(p)}catch(err){}}
   return pts;
 }
 function bboxOf(list){
@@ -18388,9 +18435,11 @@ function ser(d,e,detail){
     case'rectangle':o.x=r3(e.x);o.y=r3(e.y);o.ancho=r3(e.w);o.alto=r3(e.h);break;
     case'circle':o.centro=P(e.center);o.radio=r3(e.radius);break;
     case'arc':o.centro=P(e.center);o.radio=r3(e.radius);o.inicio_grados=r3(e.startAngle/DEG);o.fin_grados=r3(e.endAngle/DEG);o.largo=r3(e.radius*arcSweep(e));break;
+    case'ellipse':serEllipse(o,e);break;
+    case'viewport':o.x=r3(e.x);o.y=r3(e.y);o.ancho=r3(e.w);o.alto=r3(e.h);o.escala=scaleLabel(e.scale);o.centro_modelo=P(e.center);break;
     case'text':o.pos=P(e.pos);o.texto=e.text;o.altura=r3(e.height);if(e.angle)o.angulo_grados=r3(e.angle/DEG);if(e.font)o.fuente=e.font;if(e.halign)o.alineacion=e.halign;break;
     case'dimension':{
-      o.modo=e.dimType;
+      o.modo={radiusline:'radio',radial:'radio_directriz',diameter:'diametro'}[e.dimType]||e.dimType;
       for(const k of['p1','p2','p3','p4','center'])if(e[k])o[k==='p3'?'posicion':k]=P(e[k]);
       if(e.radius!==undefined)o.radio=r3(e.radius);
       if(e.textHeight)o.altura_texto=r3(e.textHeight);if(e.arrowSize)o.flecha=r3(e.arrowSize);
@@ -18464,7 +18513,7 @@ OPS.ping=async()=>({ok:true,app:'FácilTrazo',build:BUILD});
 OPS.estado=async()=>{
   const d=app.d;const tipos={};
   for(const e of d.entities){const t=TIPO[e.type]||e.type;tipos[t]=(tipos[t]||0)+1}
-  const docs=typeof window.__ftDocs==='function'?window.__ftDocs().map(x=>({nombre:x.name,activo:!!x.active,figuras:x.d.entities.length})):[{nombre:app.currentFileName,activo:true,figuras:d.entities.length}];
+  const docs=tabList().map(x=>({numero:x.numero,nombre:x.nombre,activo:x.activa,figuras:x.figuras,sin_guardar:x.sin_guardar}));
   const act=d.layers.find(l=>l.id===d.activeLayerId);
   return{
     app:'FácilTrazo',build:BUILD,archivo:app.currentFileName,revision:revOf(d),
@@ -18473,6 +18522,8 @@ OPS.estado=async()=>{
     capa_activa:act?act.name:null,capas:d.layers.map(l=>layerInfo(d,l)),
     modo_revision:!!(d.cfg&&d.cfg.review),ficha:(d.cfg&&d.cfg.ficha)||null,
     seleccionadas:d.selection.length,dibujos_abiertos:docs,
+    espacio:inLayout()&&curLayout()?curLayout().name:'modelo',hojas:(d.layouts||[]).map(L=>L.name),
+    cotas_muestran_unidad:!!dimSettings.showUnit,
     cotas_por_defecto:{altura_texto:dimSettings.textHeight,flecha:dimSettings.arrowSize},
     vista:{escala_px_por_mm:r3(view.scale)},
     historial:{deshacer:d.history.length,rehacer:d.future.length},
@@ -18672,6 +18723,105 @@ function dimArrows(v,what){
   throw new IaError(what+': use auto o afuera');
 }
 
+// ---------- rev27: elipses y cotas de radio / diámetro (las mismas figuras que crean los botones) ----------
+const ROUND_DIMS={radio:1,radio_directriz:1,diametro:1,radio_iso:1,diametro_iso:1};
+const CARAS={superior:'top',top:'top',izquierda:'left',left:'left',derecha:'right',right:'right',inclinada:'incl'};
+const CARA_ES={top:'superior',left:'izquierda',right:'derecha',incl:'inclinada'};
+const hayValor=v=>v!==undefined&&v!==null&&v!=='';
+// Círculo isométrico o en cara inclinada: queda como elipse, igual que el botón Isométrico
+function faceCircle(s,w,center){
+  const face=CARAS[String(s.cara).toLowerCase()];
+  if(!face)throw new IaError(w+'.cara: superior, izquierda, derecha o inclinada');
+  const r=hayValor(s.radio)?num(s.radio,w+'.radio',{pos:true}):hayValor(s.diametro)?num(s.diametro,w+'.diametro',{pos:true})/2:null;
+  if(r===null)throw new IaError(w+': para un círculo en una cara indique "radio" o "diametro"');
+  if(face!=='incl')return isoEllipseShape(center,r,face);
+  const antes={...inclSettings};
+  try{
+    const lado={izquierda:'izq',izq:'izq',derecha:'der',der:'der'}[String(s.lado||'').toLowerCase()];
+    if(!lado)throw new IaError(w+'.lado: la cara inclinada necesita "izquierda" o "derecha" (hacia dónde mira)');
+    inclSettings.lado=lado;inclSettings.adelante=!!s.sube_hacia_adelante;inclSettings.av='';inclSettings.alt='';
+    if(hayValor(s.avance)||hayValor(s.altura_cara)){
+      const av=num(s.avance,w+'.avance'),alt=num(s.altura_cara,w+'.altura_cara');
+      if(av<0||alt<0||!(av>0||alt>0))throw new IaError(w+': "avance" y "altura_cara" deben ser positivos');
+      inclSettings.av=av;inclSettings.alt=alt;
+    }else{
+      const g=num(s.inclinacion_grados,w+'.inclinacion_grados');
+      if(g<0||g>90)throw new IaError(w+'.inclinacion_grados va de 0 (acostada) a 90 (vertical)');
+      inclSettings.ang=g;
+    }
+    if(inclEdgeOn())throw new IaError(w+': con esa inclinación la cara se ve de canto; revise el ángulo o "sube_hacia_adelante"');
+    return inclEllipseShape(center,r);
+  }finally{Object.assign(inclSettings,antes)}
+}
+function makeEllipse(base,s,w){
+  const c=pt(s.centro,w+'.centro');
+  if(hayValor(s.cara))return{...base,...faceCircle(s,w,c)};
+  let ux,uy;
+  if(hayValor(s.extremo1)){const p=pt(s.extremo1,w+'.extremo1');ux=p.x-c.x;uy=p.y-c.y}
+  else{const r=num(s.semieje1,w+'.semieje1',{pos:true}),a=(hayValor(s.angulo_grados)?num(s.angulo_grados,w+'.angulo_grados'):0)*DEG;ux=r*Math.cos(a);uy=r*Math.sin(a)}
+  const l=Math.hypot(ux,uy);
+  if(!(l>1e-9))throw new IaError(w+': el primer semieje no puede medir cero');
+  const m=num(s.semieje2,w+'.semieje2',{pos:true});
+  return{...base,type:'ellipse',center:c,ux,uy,vx:-uy/l*m,vy:ux/l*m,t0:0,t1:Math.PI*2};
+}
+function serEllipse(o,e){
+  const a=Math.hypot(e.ux,e.uy),b=Math.hypot(e.vx,e.vy);
+  o.centro=P(e.center);o.semieje1=r3(a);o.semieje2=r3(b);o.angulo_grados=r3(Math.atan2(e.uy,e.ux)/DEG);
+  if(!isFullEllipse(e)){o.t0_grados=r3(e.t0/DEG);o.t1_grados=r3(e.t1/DEG)}
+  const q=isoCircleInfo(e);
+  if(q){o.circulo_en_cara=CARA_ES[q.face];o.radio_verdadero=r3(q.R)}
+  else if(e.circuloEnCara)o.circulo_en_cara='inclinada';
+}
+// Figura que se va a acotar: por id, o por su posición entre las que dibuja esta misma orden
+function dimTarget(d,s,w,ctx){
+  const previas=(ctx.previas||[]).filter(Boolean);
+  if(hayValor(s.figura)){
+    const e=d.entities.find(x=>x.id===+s.figura)||previas.find(x=>x.id===+s.figura);
+    if(!e)throw new IaError(w+': no existe la figura con id '+s.figura);
+    return e;
+  }
+  if(hayValor(s.figura_indice)){
+    const e=(ctx.previas||[])[+s.figura_indice];
+    if(!e||Array.isArray(e))throw new IaError(w+'.figura_indice: es la posición (desde 0) de un círculo, arco o elipse anterior en esta misma lista');
+    return e;
+  }
+  throw new IaError(w+': indique "figura" (id) o "figura_indice" del círculo o arco que se acota');
+}
+function makeRoundDim(d,base,s,w,ctx,md){
+  const t=dimTarget(d,s,w,ctx);
+  const pos=hayValor(s.posicion)?pt(s.posicion,w+'.posicion'):null;
+  const e={...base,color:s.color?base.color:undefined,type:'dimension'};
+  if(md==='radio_iso'||md==='diametro_iso'){
+    const info=t.type==='ellipse'?isoCircleInfo(t):null;
+    if(!info)throw new IaError(w+': esa figura no es un círculo isométrico (cara superior, izquierda o derecha). Para un círculo normal use modo "radio" o "diametro"; los círculos en cara inclinada todavía no se pueden acotar');
+    Object.assign(e,isoCircleDimShape(info,t.center,pos||{x:t.center.x,y:t.center.y},md==='radio_iso'?'R':'Ø'));
+  }else{
+    if(t.type!=='circle'&&t.type!=='arc')throw new IaError(w+': la figura que se acota no es un círculo ni un arco'+(t.type==='ellipse'?' (para un círculo isométrico use "radio_iso" o "diametro_iso")':''));
+    let a;
+    if(hayValor(s.angulo_grados))a=num(s.angulo_grados,w+'.angulo_grados')*DEG;
+    else if(pos&&Math.hypot(pos.x-t.center.x,pos.y-t.center.y)>1e-9)a=Math.atan2(pos.y-t.center.y,pos.x-t.center.x);
+    else a=t.type==='arc'?t.startAngle+arcSweep(t)/2:45*DEG;
+    if(t.type==='arc'&&!angleInArc(a,t))throw new IaError(w+': el ángulo no cae sobre el tramo dibujado del arco (indique "angulo_grados")');
+    Object.assign(e,{dimType:md==='radio'?'radiusline':md==='radio_directriz'?'radial':'diameter',
+      p1:{x:t.center.x+Math.cos(a)*t.radius,y:t.center.y+Math.sin(a)*t.radius},radius:t.radius,center:{x:t.center.x,y:t.center.y}});
+    if(md==='radio_directriz'){if(!pos)throw new IaError(w+': "radio_directriz" necesita "posicion" (dónde va el texto)');e.p2=pos}
+    else if(md==='diametro'&&pos)e.p2=pos;
+  }
+  const th=hayValor(s.altura_texto)?s.altura_texto:ctx.dimTH,as=hayValor(s.flecha)?s.flecha:ctx.dimAS;
+  if(hayValor(th))e.textHeight=num(th,w+'.altura_texto',{pos:true});
+  if(hayValor(as))e.arrowSize=num(as,w+'.flecha',{pos:true});
+  return e;
+}
+// Cambiar una cota de radio o diámetro ya creada
+function roundDimProps(e,p,np,w){
+  const giro=q=>{const a=Math.atan2(q.y-e.center.y,q.x-e.center.x);return{x:e.center.x+Math.cos(a)*e.radius,y:e.center.y+Math.sin(a)*e.radius}};
+  if(hayValor(p.angulo_grados)){const a=num(p.angulo_grados,w+'.angulo_grados')*DEG;np.p1={x:e.center.x+Math.cos(a)*e.radius,y:e.center.y+Math.sin(a)*e.radius}}
+  if(p.posicion!==undefined){
+    if(e.dimType==='radiusline')np.p1=giro(pt(p.posicion,w+'.posicion'));
+    else if(e.dimType==='diameter'&&(p.posicion===null||p.posicion==='auto'))np.p2=undefined;
+    else np.p2=pt(p.posicion,w+'.posicion');
+  }
+}
 function makeEntity(d,s,i,ctx){
   if(!s||typeof s!=='object')throw new IaError('entidades['+i+'] no es un objeto');
   const w='entidades['+i+']';
@@ -18702,6 +18852,7 @@ function makeEntity(d,s,i,ctx){
       if(Math.abs(a1-a0)<1e-9)throw new IaError(w+': el arco no puede empezar y terminar en el mismo ángulo (use un círculo)');
       return{...base,type:'arc',center:c,radius:r,startAngle:a0,endAngle:a1,start:{x:c.x+Math.cos(a0)*r,y:c.y+Math.sin(a0)*r},end:{x:c.x+Math.cos(a1)*r,y:c.y+Math.sin(a1)*r}};
     }
+    case'elipse':case'ellipse':return makeEllipse(base,s,w);
     case'texto':case'text':{
       const txt=String(s.texto!==undefined?s.texto:s.text||'');
       if(!txt.trim())throw new IaError(w+'.texto está vacío');
@@ -18711,8 +18862,10 @@ function makeEntity(d,s,i,ctx){
       return e;
     }
     case'cota':case'dimension':{
-      const modo={alineada:'aligned',aligned:'aligned',horizontal:'horizontal',vertical:'vertical'}[String(s.modo||'alineada').toLowerCase()];
-      if(!modo)throw new IaError(w+'.modo: alineada, horizontal o vertical');
+      const md=String(s.modo||'alineada').toLowerCase().replace(/[ -]/g,'_').replace('diámetro','diametro').replace('isométrico','iso');
+      if(ROUND_DIMS[md])return makeRoundDim(d,base,s,w,ctx,md);
+      const modo={alineada:'aligned',aligned:'aligned',horizontal:'horizontal',vertical:'vertical'}[md];
+      if(!modo)throw new IaError(w+'.modo: alineada, horizontal, vertical, radio, radio_directriz, diametro, radio_iso o diametro_iso');
       const e={...base,color:s.color?base.color:undefined,type:'dimension',dimType:modo,p1:pt(s.p1,w+'.p1'),p2:pt(s.p2,w+'.p2'),p3:pt(s.posicion,w+'.posicion (por donde pasa la línea de cota)')};
       const th=s.altura_texto!==undefined?s.altura_texto:ctx.dimTH,as=s.flecha!==undefined?s.flecha:ctx.dimAS;
       if(th!==undefined&&th!==null)e.textHeight=num(th,w+'.altura_texto',{pos:true});
@@ -18734,7 +18887,7 @@ function makeEntity(d,s,i,ctx){
       return hatchEnt(base,ring,holes,hatchStyle(s,w));
     }
     default:
-      throw new IaError(w+'.tipo desconocido ("'+(s.tipo||'')+'"). Use: linea, polilinea, rectangulo, circulo, arco, texto, cota, achurado');
+      throw new IaError(w+'.tipo desconocido ("'+(s.tipo||'')+'"). Use: linea, polilinea, rectangulo, circulo, arco, elipse, texto, cota, achurado');
   }
 }
 OPS.dibujar=async a=>{
@@ -18745,7 +18898,8 @@ OPS.dibujar=async a=>{
   const ctx=makeCtx(d,a.capas_nuevas);ctx.dimTH=a.altura_texto_cotas;ctx.dimAS=a.flecha_cotas;
   const avisos=[];
   // Los achurados por punto interior se resuelven al final: necesitan ver las figuras que esta misma orden dibuja
-  const slots=list.map((s,i)=>isHatchByPoint(s)?null:makeEntity(d,s,i,ctx));
+  const slots=[];ctx.previas=slots;   // rev27: una cota puede acotar un círculo dibujado antes en la misma orden
+  list.forEach((s,i)=>{slots[i]=isHatchByPoint(s)?null:makeEntity(d,s,i,ctx)});
   if(slots.some(x=>x===null)){
     list.forEach((s,i)=>{if(slots[i]===null)ctx.layer(s.capa)});
     const plain=new AddEntitiesCommand(d,slots.filter(Boolean));
@@ -18785,6 +18939,14 @@ function propsFor(d,e,p,w){
       if(p.negrita!==undefined)np.bold=!!p.negrita;if(p.cursiva!==undefined)np.italic=!!p.cursiva;
       if(p.fuente!==undefined)np.font=String(p.fuente);
       if(p.pos!==undefined)np.pos=pt(p.pos,w+'.pos');
+      if(p.alineacion!==undefined){const h={izquierda:'left',centro:'center',derecha:'right',left:'left',center:'center',right:'right'}[String(p.alineacion).toLowerCase()];if(!h)throw new IaError(w+'.alineacion: izquierda, centro o derecha');np.halign=h;if(!e.valign)np.valign='tbottom'}
+      break;
+    case'ellipse':
+      if(p.centro!==undefined)np.center=pt(p.centro,w+'.centro');
+      break;
+    case'viewport':
+      if(p.escala!==undefined){const k=parseScale(p.escala,w+'.escala');if(k===null)throw new IaError(w+'.escala: indique una escala como "1:10"');np.scale=k}
+      if(p.centro!==undefined)np.center=pt(p.centro,w+'.centro');
       break;
     case'circle':
       if(p.radio!==undefined)np.radius=num(p.radio,w+'.radio',{pos:true});
@@ -18811,7 +18973,8 @@ function propsFor(d,e,p,w){
       if(p.espaciado!==undefined)np.spacing=num(p.espaciado,w+'.espaciado',{pos:true});
       break;
     case'dimension':
-      if(p.p1!==undefined)np.p1=pt(p.p1,w+'.p1');if(p.p2!==undefined)np.p2=pt(p.p2,w+'.p2');if(p.posicion!==undefined)np.p3=pt(p.posicion,w+'.posicion');
+      if(['radial','radiusline','diameter'].includes(e.dimType)){roundDimProps(e,p,np,w)}
+      else{if(p.p1!==undefined)np.p1=pt(p.p1,w+'.p1');if(p.p2!==undefined)np.p2=pt(p.p2,w+'.p2');if(p.posicion!==undefined)np.p3=pt(p.posicion,w+'.posicion')}
       if(p.altura_texto!==undefined)np.textHeight=num(p.altura_texto,w+'.altura_texto',{pos:true});if(p.flecha!==undefined)np.arrowSize=num(p.flecha,w+'.flecha',{pos:true});
       if(p.texto_posicion!==undefined)np.textAt=p.texto_posicion===null||p.texto_posicion==='auto'?undefined:pt(p.texto_posicion,w+'.texto_posicion');
       if(p.texto_lado!==undefined)np.textSide=dimSide(p.texto_lado,w+'.texto_lado');
@@ -18822,24 +18985,57 @@ function propsFor(d,e,p,w){
   if(!Object.keys(np).length)throw new IaError('Nada que cambiar en '+w+' (figura '+e.id+', tipo '+(TIPO[e.type]||e.type)+')');
   return np;
 }
+// rev27: las figuras se pueden elegir por "ids", o por capa ("de_capas") y/o zona ("zona")
+function filterEnts(d,s,w){
+  if(!s.de_capas&&!s.zona)throw new IaError('Falta "ids" (o "de_capas" / "zona") en '+w);
+  let list=d.entities;
+  if(s.de_capas){
+    const set=new Set([].concat(s.de_capas).map(n=>{const L=layerByName(d,n);if(!L)throw new IaError('No existe la capa "'+n+'" ('+w+')');return L.id}));
+    list=list.filter(e=>set.has(e.layerId));
+  }
+  if(s.zona){
+    if(!Array.isArray(s.zona)||s.zona.length!==4)throw new IaError(w+'.zona debe ser [x1, y1, x2, y2]');
+    const [x1,y1,x2,y2]=s.zona.map(Number);
+    if(![x1,y1,x2,y2].every(Number.isFinite))throw new IaError(w+'.zona con números inválidos');
+    const modo=String(s.zona_modo||'dentro').toLowerCase();
+    if(modo!=='dentro'&&modo!=='cruza')throw new IaError(w+'.zona_modo: dentro o cruza');
+    // mismo criterio que la selección con ventana del programa; las capas apagadas no entran (salvo que se nombren)
+    list=list.filter(e=>{const L=layerOf(d,e);if(!s.de_capas&&L&&!L.visible)return false;
+      try{return modo==='cruza'?entityIntersectsRect(e,x1,y1,x2,y2):entityFullyInsideRect(e,x1,y1,x2,y2)}catch(err){return false}});
+  }
+  return list;
+}
+function selEnts(d,s,w,info){
+  const hayIds=Array.isArray(s.ids)&&s.ids.length>0;
+  if(hayIds||hayValor(s.id)){
+    if(s.de_capas||s.zona)throw new IaError(w+': use "ids" o bien "de_capas" / "zona", no ambos');
+    return getEnts(d,hayIds?s.ids:[s.id],w);
+  }
+  const list=filterEnts(d,s,w);
+  const out=list.filter(e=>{const L=layerOf(d,e);return!(L&&L.locked)});
+  info.bloqueadas+=list.length-out.length;
+  if(!out.length)throw new IaError(w+': ninguna figura cumple esa capa o zona'+(list.length?' (las que hay están en capas bloqueadas)':''));
+  return out;
+}
 OPS.modificar=async a=>{
   const d=docWrite(a);
   const acc=a.acciones;
-  if(!Array.isArray(acc)||!acc.length)throw new IaError('Falta "acciones": lista de {accion: mover|copiar|rotar|escalar|espejo|borrar|capa|propiedades, ids, ...}');
-  const cmds=[];const nuevos=[];let borradas=0;
+  if(!Array.isArray(acc)||!acc.length)throw new IaError('Falta "acciones": lista de {accion: mover|copiar|rotar|escalar|espejo|borrar|capa|propiedades|unidad_cotas, ...}');
+  const cmds=[];const nuevos=[];const cuenta=[];const info={bloqueadas:0};let borradas=0,unidad=null;
   acc.forEach((s,i)=>{
     const w='acciones['+i+']';const k=String(s.accion||'').toLowerCase();
+    const sel=()=>{const es=selEnts(d,s,w,info);cuenta.push({accion:k,figuras:es.length});return es};
     switch(k){
-      case'mover':{const es=getEnts(d,s.ids,w);cmds.push(new MoveEntitiesCommand(d,es.map(e=>e.id),num(s.dx,w+'.dx'),num(s.dy,w+'.dy')));break}
+      case'mover':{const es=sel();cmds.push(new MoveEntitiesCommand(d,es.map(e=>e.id),num(s.dx,w+'.dx'),num(s.dy,w+'.dy')));break}
       case'copiar':{
-        const es=getEnts(d,s.ids,w);const n=Math.max(1,Math.min(500,Math.floor(+s.copias||1)));
+        const es=sel();const n=Math.max(1,Math.min(500,Math.floor(+s.copias||1)));
         const dx=num(s.dx,w+'.dx'),dy=num(s.dy,w+'.dy');const all=[];
-        for(let j=1;j<=n;j++)for(const e of es){const c=JSON.parse(JSON.stringify(e,(kk,v)=>kk==='_layer'?undefined:v));c.id=newId();delete c.groupId;moveEntityBy(c,dx*j,dy*j);all.push(c)}
+        for(let j=1;j<=n;j++){const gm={};for(const e of es){const c=JSON.parse(JSON.stringify(e,(kk,v)=>kk==='_layer'?undefined:v));c.id=newId();if(c.groupId!=null){if(!gm[c.groupId])gm[c.groupId]=newId();c.groupId=gm[c.groupId]}moveEntityBy(c,dx*j,dy*j);all.push(c)}}
         nuevos.push(...all.map(c=>c.id));cmds.push(new AddEntitiesCommand(d,all));break}
-      case'rotar':{const es=getEnts(d,s.ids,w);cmds.push(new RotateEntitiesCommand(d,es.map(e=>e.id),pt(s.centro,w+'.centro'),num(s.grados,w+'.grados')*DEG));break}
-      case'escalar':{const es=getEnts(d,s.ids,w);const f=num(s.factor,w+'.factor',{pos:true});cmds.push(new ScaleEntitiesCommand(d,es.map(e=>e.id),pt(s.centro,w+'.centro'),f));break}
+      case'rotar':{const es=sel();cmds.push(new RotateEntitiesCommand(d,es.map(e=>e.id),pt(s.centro,w+'.centro'),num(s.grados,w+'.grados')*DEG));break}
+      case'escalar':{const es=sel();const f=num(s.factor,w+'.factor',{pos:true});cmds.push(new ScaleEntitiesCommand(d,es.map(e=>e.id),pt(s.centro,w+'.centro'),f));break}
       case'espejo':{
-        const es=getEnts(d,s.ids,w);const p=pt(s.eje_p1,w+'.eje_p1'),q=pt(s.eje_p2,w+'.eje_p2');
+        const es=sel();const p=pt(s.eje_p1,w+'.eje_p1'),q=pt(s.eje_p2,w+'.eje_p2');
         if(Math.hypot(q.x-p.x,q.y-p.y)<1e-9)throw new IaError(w+': el eje de simetría necesita dos puntos distintos');
         if(s.copiar){
           // Copia espejada: los originales quedan donde están
@@ -18852,15 +19048,21 @@ OPS.modificar=async a=>{
           nuevos.push(...all.map(c=>c.id));cmds.push(new AddEntitiesCommand(d,all));
         }else cmds.push(new MirrorEntitiesCommand(d,es.map(e=>e.id),p,q));
         break}
-      case'borrar':{const es=getEnts(d,s.ids,w);borradas+=es.length;cmds.push(new RemoveEntitiesCommand(d,es.map(e=>e.id)));break}
-      case'capa':{const es=getEnts(d,s.ids,w);const L=layerByName(d,s.capa);if(!L)throw new IaError('No existe la capa "'+s.capa+'" ('+w+')');if(L.locked)throw new IaError('La capa "'+L.name+'" está bloqueada');es.forEach(e=>cmds.push(new ModifyEntityCommand(d,e.id,{layerId:L.id})));break}
-      case'propiedades':{const es=getEnts(d,s.ids||(s.id!==undefined?[s.id]:null),w);es.forEach(e=>cmds.push(new ModifyEntityCommand(d,e.id,propsFor(d,e,s.valores||s,w))));break}
-      default:throw new IaError(w+'.accion desconocida ("'+(s.accion||'')+'"). Use: mover, copiar, rotar, escalar, espejo, borrar, capa, propiedades');
+      case'borrar':{const es=sel();borradas+=es.length;cmds.push(new RemoveEntitiesCommand(d,es.map(e=>e.id)));break}
+      case'capa':{const es=sel();const L=layerByName(d,s.capa);if(!L)throw new IaError('No existe la capa "'+s.capa+'" ('+w+')');if(L.locked)throw new IaError('La capa "'+L.name+'" está bloqueada');es.forEach(e=>cmds.push(new ModifyEntityCommand(d,e.id,{layerId:L.id})));break}
+      case'propiedades':{const es=sel();es.forEach(e=>cmds.push(new ModifyEntityCommand(d,e.id,propsFor(d,e,s.valores||s,w))));break}
+      case'unidad_cotas':{unidad=s.mostrar===undefined?true:!!s.mostrar;break}
+      default:throw new IaError(w+'.accion desconocida ("'+(s.accion||'')+'"). Use: mover, copiar, rotar, escalar, espejo, borrar, capa, propiedades, unidad_cotas');
     }
   });
-  executeCommand(d,cmds.length>1?new FtBatch(cmds):cmds[0]);
+  if(cmds.length)executeCommand(d,cmds.length>1?new FtBatch(cmds):cmds[0]);
+  // La casilla "Mostrar la unidad en el texto" es un ajuste del dibujo: vale para todas sus cotas
+  if(unidad!==null){dimSettings.showUnit=unidad;bump(d)}
   finish(d,acc.length+' modificación(es)');
-  return{...cur(d),acciones:acc.length,borradas,copias_ids:nuevos};
+  const out={...cur(d),acciones:acc.length,borradas,copias_ids:nuevos,por_accion:cuenta};
+  if(info.bloqueadas)out.omitidas_por_capa_bloqueada=info.bloqueadas;
+  if(unidad!==null)out.cotas_muestran_unidad=unidad;
+  return out;
 };
 
 // --- Capas ---
@@ -18981,24 +19183,62 @@ OPS.exportar=async a=>{
   const d=app.d;
   const fmt=String(a.formato||'dwg').toLowerCase();
   const ver=String(a.version||'2018');
-  if(!d.entities.length)throw new IaError('El dibujo está vacío: no hay nada que exportar');
+  if(fmt==='pdf')return exportSheetOp(d,a);
+  if(!['dwg','dxf','dft'].includes(fmt))throw new IaError('formato: dwg, dxf, dft o pdf (pdf solo para una hoja)');
+  if(fmt!=='dft'&&!['2018','2013','2010','2004'].includes(ver))throw new IaError('version '+fmt.toUpperCase()+': 2018, 2013, 2010 o 2004');
+  // rev27: guardar solo una parte (por ids, capas o zona)
+  let parte=null;
+  if((Array.isArray(a.ids)&&a.ids.length)||a.de_capas||a.zona){
+    if(inLayout())throw new IaError('Para guardar solo una parte, vaya primero al modelo (ft_hojas, accion "ir", hoja "modelo")');
+    if(Array.isArray(a.ids)&&a.ids.length){
+      if(a.de_capas||a.zona)throw new IaError('Use "ids" o bien "de_capas" / "zona", no ambos');
+      const set=new Set(a.ids.map(Number));parte=d.entities.filter(e=>set.has(e.id));
+      if(parte.length!==set.size)throw new IaError('Algunos "ids" no existen en el dibujo');
+    }else parte=filterEnts(d,a,'guardar');
+    if(!parte.length)throw new IaError('Ninguna figura cumple esa capa o zona: no hay nada que guardar');
+  }
+  if(!d.entities.length&&!(d.layouts||[]).length)throw new IaError('El dibujo está vacío: no hay nada que exportar');
+  // Mientras se arma el archivo, el documento muestra solo la parte pedida (sin hojas) y se restaura enseguida
+  const conParte=fn=>{
+    if(!parte)return fn();
+    const E=d.entities,Ls=d.layouts,Se=d.selection,Mk=d.mk;
+    d.entities=parte;d.layouts=[];d.selection=[];d.mk=undefined;invalidateEntitiesCache();
+    try{return fn()}finally{d.entities=E;d.layouts=Ls;d.selection=Se;d.mk=Mk;invalidateEntitiesCache()}
+  };
   let bytes,nombre,stats=null;
-  if(fmt==='dwg'){
-    if(!['2018','2013','2010','2004'].includes(ver))throw new IaError('version DWG: 2018, 2013, 2010 o 2004');
-    const r=await window.__dwgMake(ver);bytes=r.bytes;stats=r.stats;nombre=baseName()+'.dwg';
-  }else if(fmt==='dxf'){
-    if(!['2018','2013','2010','2004'].includes(ver))throw new IaError('version DXF: 2018, 2013, 2010 o 2004');
-    let pl;try{pl=await window.__ftPayload()}catch(e){}const r=window.__dxfMake(ver,pl);bytes=new Uint8Array(await r.blob.arrayBuffer());stats=r.stats;nombre=baseName()+'.dxf';
-  }else if(fmt==='dft'){
-    bytes=new TextEncoder().encode(serializeDocument(d));nombre=baseName()+'.dft';
-  }else throw new IaError('formato: dwg, dxf o dft');
+  if(fmt==='dft'){
+    bytes=new TextEncoder().encode(conParte(()=>serializeDocument(d)));
+  }else{
+    // el paquete de FácilTrazo que va dentro del DWG/DXF se arma con las mismas figuras
+    let pl;try{pl=await conParte(()=>window.__ftPayload())}catch(e){console.warn(e)}
+    const dxf=conParte(()=>window.__dxfMake(ver,pl));
+    if(fmt==='dwg'){const r=await window.__dwgMake(ver,{dxf});bytes=r.bytes;stats=r.stats}
+    else{bytes=new Uint8Array(await dxf.blob.arrayBuffer());stats=dxf.stats}
+  }
+  nombre=baseName()+(parte?' (parte)':'')+'.'+fmt;
   const head=fmt==='dwg'?String.fromCharCode(...bytes.slice(0,6)):null;
-  return{formato:fmt,version:fmt==='dft'?null:ver,nombre,bytes:bytes.length,cabecera:head,estadisticas:stats?{figuras:stats.ents,cotas:stats.dims,bloques:stats.blocks,no_exportado:stats.skipped||{}}:null,base64:bytesToB64(bytes),revision:revOf(d)};
+  const out={formato:fmt,version:fmt==='dft'?null:ver,nombre,bytes:bytes.length,cabecera:head,estadisticas:stats?{figuras:stats.ents,cotas:stats.dims,bloques:stats.blocks,no_exportado:stats.skipped||{}}:null,base64:bytesToB64(bytes),revision:revOf(d)};
+  if(parte)out.parte={figuras:parte.length,sin_hojas:true};
+  return out;
 };
+// PDF vectorial de una hoja (el mismo del botón 🖨 PDF)
+async function exportSheetOp(d,a){
+  const L=findHoja(d,a.hoja,'guardar');
+  const antes=d.space||'model';
+  if(antes!==L.id)setSpace(L.id);else syncLayoutRecord();
+  let r;
+  try{syncLayoutRecord();r=await buildVectorSheetPdf(L)}
+  catch(e){throw new IaError('No se pudo generar el PDF de la hoja: '+(e&&e.message||e))}
+  finally{if(antes!==L.id&&app.d===d)setSpace(antes)}
+  const bytes=new Uint8Array(await r.blob.arrayBuffer());
+  return{formato:'pdf',version:null,nombre:_pdfFileName(L),bytes:bytes.length,cabecera:String.fromCharCode(...bytes.slice(0,5)),estadisticas:null,hoja:{nombre:L.name,papel:sheetLabel(L.sheet)},base64:bytesToB64(bytes),revision:revOf(d)};
+}
+
 OPS.abrir=async a=>{
   const name=String(a.nombre||'dibujo.dft');const ext=(name.split('.').pop()||'').toLowerCase();
   if(!a.base64)throw new IaError('Falta el contenido del archivo');
-  const bytes=b64ToBytes(a.base64);let lectorUsado='';
+  if(window.__ftTabDirty)window.__ftTabDirty({d:app.d,active:true});
+  const bytes=b64ToBytes(a.base64);let lectorUsado='',unidadInfo=null;
   if(ext==='json'||ext==='dft'||ext==='ftz'){
     const txt=new TextDecoder().decode(bytes);
     try{app.d=deserializeDocument(txt)}catch(e){throw new IaError('El archivo no es un dibujo de FácilTrazo: '+e.message)}
@@ -19007,17 +19247,169 @@ OPS.abrir=async a=>{
     const file=new File([bytes],name);
     const r=await readCadFileToDxfText(file);lectorUsado=r.lector||'';
     if(a.modo!=='insertar'&&typeof window.__ftPayloadOpen==='function'){let hecho=false;try{hecho=await window.__ftPayloadOpen(r.text,file,null)}catch(e7){console.warn(e7)}if(hecho){try{hideBusy()}catch(e){}return OPS.estado()}}
-    const info=CadImport.inspect(r.text);
-    const unit=a.unidad&&UNIT_FACTORS[a.unidad]?a.unidad:suggestImportUnit(info).unit;
+    const info=cadInspect(r.text);
+    const sug=suggestImportUnit(info);
+    const unit=a.unidad&&UNIT_FACTORS[a.unidad]?a.unidad:sug.unit;
+    unidadInfo=importUnitReport(info,unit,sug,!!(a.unidad&&UNIT_FACTORS[a.unidad]));
     const res=CadImport.convert(r.text,{unitFactor:UNIT_FACTORS[unit]});
     const mode=a.modo==='insertar'?'insert':'open';
     applyCadImport(res,{file,mode,text:r.text,kind:r.kind,info},unit,mode);
     try{hideBusy()}catch(e){}
   }else throw new IaError('Formato no soportado: .'+ext+' (se abre .dft, .dwg y .dxf)');
-  setMsg('🤖 IA: abrió '+name+(lectorUsado==='respaldo'?' · ⚠ lector DWG de respaldo: puede faltar el color RGB':''));
-  return OPS.estado();
+  setMsg('🤖 IA: abrió '+name+(lectorUsado==='respaldo'?' · ⚠ lector DWG de respaldo: puede faltar el color RGB':'')+(unidadInfo&&unidadInfo.aviso?' · '+unidadInfo.aviso:''));
+  const est=await OPS.estado();
+  if(unidadInfo)est.unidad_importacion=unidadInfo;
+  return est;
 };
-OPS.nuevo=async()=>{doNew();setMsg('🤖 IA: dibujo nuevo');return OPS.estado()};
+OPS.nuevo=async()=>{if(window.__ftTabDirty)window.__ftTabDirty({d:app.d,active:true});doNew();setMsg('🤖 IA: dibujo nuevo');return OPS.estado()};
+
+// ---------- rev27: hojas de presentación y pestañas de dibujos ----------
+const TAMANOS=()=>SHEET_SIZES.map(z=>z.id).join(', ');
+function parseScale(v,what){
+  if(!hayValor(v)||String(v).toLowerCase()==='auto')return null;
+  const m=/^\s*(\d+(?:[.,]\d+)?)\s*:\s*(\d+(?:[.,]\d+)?)\s*$/.exec(String(v));
+  const a=m?+m[1].replace(',','.'):0,b=m?+m[2].replace(',','.'):0;
+  if(!(a>0&&b>0))throw new IaError(what+': use el formato "1:10" (reducción), "2:1" (ampliación) o "auto"');
+  return a/b;
+}
+function findHoja(d,n,w){
+  const lays=d.layouts||[];
+  if(!hayValor(n)){const L=curLayout();if(!L)throw new IaError(w+': indique "hoja" (nombre). Hojas: '+(lays.map(L2=>L2.name).join(', ')||'ninguna'));return L}
+  const k=String(n).trim().toLowerCase();
+  const m=lays.filter(L=>String(L.name).trim().toLowerCase()===k);
+  if(!m.length)throw new IaError('No existe la hoja "'+n+'". Hojas: '+(lays.map(L=>L.name).join(', ')||'ninguna'));
+  if(m.length>1)throw new IaError('Hay varias hojas llamadas "'+n+'": cámbieles el nombre primero');
+  return m[0];
+}
+function hojaInfo(d,L){
+  const activa=d.space===L.id,ents=activa?d.entities:(L.entities||[]);
+  return{nombre:L.name,papel:sheetLabel(L.sheet),ancho:r3(L.sheet.w),alto:r3(L.sheet.h),activa,figuras:ents.length,
+    ventanas:ents.filter(e=>e.type==='viewport').map(v=>({id:v.id,x:r3(v.x),y:r3(v.y),ancho:r3(v.w),alto:r3(v.h),escala:scaleLabel(v.scale),centro_modelo:P(v.center)}))};
+}
+function hojasEstado(d,extra){
+  return{revision:revOf(d),espacio:inLayout()&&curLayout()?curLayout().name:'modelo',hojas:(d.layouts||[]).map(L=>hojaInfo(d,L)),...(extra||{})};
+}
+function rect4(v,what){
+  if(!Array.isArray(v)||v.length!==4)throw new IaError(what+' debe ser [x1, y1, x2, y2]');
+  const [a,b,c,e]=v.map(Number);if(![a,b,c,e].every(Number.isFinite))throw new IaError(what+' con números inválidos');
+  return{x0:Math.min(a,c),y0:Math.min(b,e),x1:Math.max(a,c),y1:Math.max(b,e)};
+}
+OPS.hojas=async a=>{
+  const act=String(a.accion||'listar').toLowerCase();
+  const d=app.d;
+  if(!d.layouts)d.layouts=[];
+  if(act==='listar')return hojasEstado(d);
+  if(act==='ir'){
+    const n=String(a.hoja||a.nombre||'').trim();
+    if(!n)throw new IaError('Indique "hoja": el nombre de la hoja o "modelo"');
+    setSpace(['modelo','model'].includes(n.toLowerCase())?'model':findHoja(d,n,'ir').id);
+    return hojasEstado(d);
+  }
+  docWrite(a);
+  if(act==='crear'){
+    let w,h;
+    const t=hayValor(a.tamano)?SHEET_SIZES.find(z=>z.id.toLowerCase()===String(a.tamano).toLowerCase()):null;
+    if(hayValor(a.tamano)&&!t)throw new IaError('tamano: '+TAMANOS()+' (o indique "ancho" y "alto" en mm)');
+    if(t||(!hayValor(a.ancho)&&!hayValor(a.alto))){
+      const z=t||SHEET_SIZES.find(x=>x.id==='A3');
+      const o=String(a.orientacion||'horizontal').toLowerCase();
+      if(o!=='horizontal'&&o!=='vertical')throw new IaError('orientacion: horizontal o vertical');
+      w=o==='vertical'?z.h:z.w;h=o==='vertical'?z.w:z.h;
+    }else{w=num(a.ancho,'ancho',{pos:true});h=num(a.alto,'alto',{pos:true});if(w<60||h<60)throw new IaError('La hoja debe medir al menos 60 × 60 mm')}
+    let name=String(a.nombre||'').trim();
+    const usado=n=>d.layouts.some(L=>String(L.name).trim().toLowerCase()===n.toLowerCase());
+    if(!name){let k=d.layouts.length+1;while(usado('Layout'+k))k++;name='Layout'+k}
+    else if(usado(name))throw new IaError('Ya existe una hoja llamada "'+name+'"');
+    const L=addLayout({name,w,h,frame:a.marco!==false,project:a.proyecto,content:a.contenido,scale:a.escala_rotulo,sheetNo:a.lamina});
+    bump(d);finish(d,'hoja "'+L.name+'" creada ('+sheetLabel(L.sheet)+')');renderSpaceTabs();
+    return hojasEstado(d,{hoja_creada:L.name});
+  }
+  if(act==='ventana'){
+    const L=findHoja(d,a.hoja,'ventana');
+    if(d.space!==L.id)setSpace(L.id);
+    const S=L.sheet,izq=S.w>=400?22:12;
+    const q=a.rect?rect4(a.rect,'rect'):{x0:S.x+izq,y0:S.y+48,x1:S.x+S.w-12,y1:S.y+S.h-12};   // por defecto: sobre el rótulo
+    const r={x:q.x0,y:q.y0,w:q.x1-q.x0,h:q.y1-q.y0};
+    if(r.w<2||r.h<2)throw new IaError('La ventana es muy chica (mínimo 2 × 2 mm de papel)');
+    let s=parseScale(a.escala,'escala'),center,zone=null;
+    const ms=d._ms;
+    if(a.zona){const z=rect4(a.zona,'zona');if(z.x1-z.x0<1e-6||z.y1-z.y0<1e-6)throw new IaError('"zona" no puede tener ancho o alto cero');
+      zone={minX:z.x0,minY:z.y0,maxX:z.x1,maxY:z.y1};center={x:(z.x0+z.x1)/2,y:(z.y0+z.y1)/2};if(s===null)s=bestScaleFor(zone,r.w,r.h)}
+    else{
+      const ext=modelExtents();
+      if(hayValor(a.centro))center=pt(a.centro,'centro');
+      else if(ext)center={x:(ext.minX+ext.maxX)/2,y:(ext.minY+ext.maxY)/2};
+      else center={x:0,y:0};
+      if(s===null){if(!ext)throw new IaError('El modelo está vacío: indique "escala"');s=bestScaleFor(ext,r.w,r.h)}
+    }
+    if(!ms)console.warn('Ventana sin contexto de modelo');
+    const v=createViewportEntity(r,center,s,zone);
+    bump(d);finish(d,'ventana a escala '+scaleLabel(s)+' en la hoja "'+L.name+'"');
+    return hojasEstado(d,{ventana_id:v.id,escala:scaleLabel(s)});
+  }
+  if(act==='renombrar'){
+    const L=findHoja(d,a.hoja,'renombrar');const n=String(a.nombre||'').trim();
+    if(!n)throw new IaError('Indique "nombre": el nombre nuevo');
+    if(d.layouts.some(x=>x!==L&&String(x.name).trim().toLowerCase()===n.toLowerCase()))throw new IaError('Ya existe una hoja llamada "'+n+'"');
+    L.name=n;bump(d);renderSpaceTabs();onChange();setMsg('🤖 IA: hoja renombrada a "'+n+'"');
+    return hojasEstado(d);
+  }
+  if(act==='eliminar'){
+    if(!hayValor(a.hoja))throw new IaError('Indique "hoja": el nombre de la hoja que se elimina');
+    const L=findHoja(d,a.hoja,'eliminar');
+    if(a.confirmar!==true)throw new IaError('Eliminar la hoja "'+L.name+'" borra también sus ventanas, cotas y textos y NO se puede deshacer. Pregunte al usuario y, solo si lo confirma, repita con "confirmar": true');
+    setSpace('model');d.layouts=d.layouts.filter(x=>x!==L);bump(d);renderSpaceTabs();onChange();setMsg('🤖 IA: hoja "'+L.name+'" eliminada');
+    return hojasEstado(d);
+  }
+  throw new IaError('accion desconocida ("'+a.accion+'"). Use: listar, crear, ir, ventana, renombrar, eliminar');
+};
+
+function tabList(){
+  const docs=typeof window.__ftDocs==='function'?window.__ftDocs():[{d:app.d,name:app.currentFileName,active:true}];
+  return docs.map((x,i)=>({numero:i+1,nombre:x.name,activa:!!x.active,figuras:modelEntitiesOf(x.d).length,sin_guardar:window.__ftTabDirty?window.__ftTabDirty(x):null}));
+}
+OPS.pestanas=async a=>{
+  const F=window.ftDocs;
+  if(!F)throw new IaError('Esta versión de FácilTrazo no maneja pestañas');
+  const act=String(a.accion||'listar').toLowerCase();
+  if(act==='listar')return{pestanas:tabList()};
+  if(act!=='activar'&&act!=='cerrar')throw new IaError('accion desconocida ("'+a.accion+'"). Use: listar, activar, cerrar');
+  const list=tabList();
+  const limpio=n=>String(n||'').trim().toLowerCase().replace(/\.(dft|json|dwg|dxf|ftz)$/,'');
+  let t=null;
+  if(hayValor(a.numero)){
+    t=list.find(x=>x.numero===+a.numero);
+    if(!t)throw new IaError('No hay pestaña número '+a.numero);
+    if(hayValor(a.nombre)&&limpio(t.nombre)!==limpio(a.nombre))throw new IaError('La pestaña '+a.numero+' se llama "'+t.nombre+'", no "'+a.nombre+'": vuelva a listar');
+  }else if(hayValor(a.nombre)){
+    const m=list.filter(x=>limpio(x.nombre)===limpio(a.nombre));
+    if(!m.length)throw new IaError('No hay un dibujo abierto llamado "'+a.nombre+'"');
+    if(m.length>1)throw new IaError('Hay '+m.length+' pestañas llamadas "'+a.nombre+'": indique "numero"');
+    t=m[0];
+  }else throw new IaError('Indique "numero" o "nombre" de la pestaña');
+  if(document.querySelector('.modal-overlay.visible'))throw new IaError('Hay un cuadro abierto en FácilTrazo: pida al usuario que lo cierre primero');
+  const i=t.numero-1;
+  const antes=F.active();
+  if(act==='activar'){
+    F.switchTo(i);
+    if(F.active()!==i)throw new IaError('No se pudo cambiar de pestaña');
+    setMsg('🤖 IA: dibujo activo '+app.currentFileName);
+    return{pestanas:tabList(),activa:app.currentFileName};
+  }
+  // cerrar: se mira primero, estando en esa pestaña, si tiene cambios sin guardar
+  if(i!==antes)F.switchTo(i);
+  if(F.active()!==i)throw new IaError('No se pudo cambiar a esa pestaña');
+  const sucio=window.__ftTabDirty?window.__ftTabDirty({d:app.d,active:true}):true;
+  if(sucio&&a.descartar_cambios!==true){
+    if(i!==antes)F.switchTo(antes);
+    throw new IaError('"'+t.nombre+'" tiene cambios sin guardar. Guárdelo con ft_guardar y avise al usuario, o, SOLO si el usuario lo pide, cierre con "descartar_cambios": true');
+  }
+  const total=list.length;
+  if(i!==antes&&total>1)F.switchTo(antes);   // así el dibujo que se estaba usando sigue activo
+  F.closeTab(i,true);
+  setMsg('🤖 IA: cerró la pestaña '+t.nombre);
+  return{pestanas:tabList(),cerrada:t.nombre,descartados_cambios:!!sucio};
+};
 
 // ---------- Conexión (WebSocket hacia el servidor MCP local) ----------
 let ws=null,timer=null,delay=1500,state='off',stateInfo=null,flashT=null,gen=0,lastOk=0,repaintT=null;
@@ -19356,6 +19748,8 @@ function dirtyDocs(){
   return list.filter(t=>{if(!t.d||!hasContent(t.d))return false;if(t.active){try{return refresh(t.d)}catch(e){return true}}return!!t.d.__dirty}).map(t=>t.name);
 }
 window.__ftDirtyDocs=dirtyDocs;
+// rev27: estado «sin guardar» de una pestaña (lo usa la conexión con IA)
+window.__ftTabDirty=t=>{if(!t||!t.d||!hasContent(t.d))return false;if(t.active){try{return refresh(t.d)}catch(e){return true}}return!!t.d.__dirty};
 window.addEventListener('beforeunload',e=>{
   try{clearTimeout(autosaveTimer);autosaveNow()}catch(err){}
   if(dirtyDocs().length){e.preventDefault();e.returnValue='';return''}
