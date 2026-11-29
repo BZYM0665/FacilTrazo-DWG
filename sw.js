@@ -1,9 +1,9 @@
 // FácilTrazo — service worker: deja la aplicación disponible sin internet.
 // Estrategia: intenta la red primero (para recibir actualizaciones) y, si no hay
 // conexión, sirve la última copia guardada. La versión se cambia en cada publicación.
-const VERSION = 'ft-202611291300';
+const VERSION = 'ft-202611291301';
 const FILES = ['./', './index.html', './manifest.webmanifest',
-  './icon-192.png', './icon-512.png', './maskable-192.png', './maskable-512.png'];
+  './icono-ft-192.png', './icono-ft-512.png', './icono-ft-maskable-192.png', './icono-ft-maskable-512.png'];
 
 self.addEventListener('install', e => {
   e.waitUntil(caches.open(VERSION).then(c => c.addAll(FILES)).then(() => self.skipWaiting()));
