@@ -31,7 +31,7 @@ Corre completo en el navegador (Windows, Linux y otros sistemas) y se puede inst
 
 ## Descargar para el computador
 
-Las versiones de escritorio 1.0.5 traen el mismo programa (1.9.1 · rev27) dentro de una ventana propia, y no necesitan internet. Se descargan desde **[Releases](https://github.com/BZYM0665/FacilTrazo-DWG/releases/latest)**, en la lista «Assets». Son para equipos de 64 bits (x86-64).
+Las versiones de escritorio 1.0.5 traen el programa 1.9.1 · rev27 dentro de una ventana propia, y no necesitan internet. La versión web es la rev28, que agrega el uso de las herramientas de dibujo desde la conexión con IA. Se descargan desde **[Releases](https://github.com/BZYM0665/FacilTrazo-DWG/releases/latest)**, en la lista «Assets». Son para equipos de 64 bits (x86-64).
 
 | Sistema | Archivo | Cómo se usa |
 |---|---|---|
@@ -56,15 +56,15 @@ Notas:
 FácilTrazo puede trabajar junto a una IA que usted ya use. Se activa en **⚙ Configuración › General › «Conectar con IA»** (viene apagado).
 
 - **Cómo funciona:** la IA se conecta por un conector local («FácilTrazo», estándar MCP) que se instala aparte en Claude Desktop como extensión `.mcpb`. Está en la carpeta `conector/` de este repositorio; los pasos están en «Instalar el conector». Se pide en la conversación: «conecta FácilTrazo».
-- **Qué puede hacer la IA:** leer el dibujo abierto y medirlo; dibujar líneas, polilíneas, rectángulos, círculos, arcos, elipses (también isométricas e inclinadas), textos, cotas lineales, de radio y de diámetro, y achurados; modificar y borrar figuras (por figura, capa o zona); crear hojas con ventanas a escala; cambiar y cerrar dibujos abiertos; mirar una captura para comprobar el resultado; y guardar en DWG, DXF o DFT (completo o solo una parte) o en PDF de una hoja. Para esto hace falta el conector 1.2.0 y FácilTrazo rev27 o más nueva.
+- **Qué puede hacer la IA:** leer el dibujo abierto y medirlo; dibujar con las herramientas del propio programa, las mismas de los botones (líneas, círculos y arcos —también isométricos—, textos, directrices, cotas —incluidas las isométricas—, achurados, recortar, alargar, empalme, copiar, espejo, matrices, bloques y tablas, entre otras; no incluye insertar imágenes ni definir el área de impresión); modificar y borrar figuras (por figura, capa o zona); crear hojas con ventanas a escala; cambiar y cerrar dibujos abiertos; mirar una captura para comprobar el resultado; y guardar en DWG, DXF o DFT (completo o solo una parte) o en PDF de una hoja. Para esto hace falta el conector 1.3.0 y FácilTrazo rev28 o más nueva (con rev27 funciona todo, salvo el uso de las herramientas de dibujo).
 - **Control suyo:** cada orden de la IA es un paso que se puede **deshacer**; respeta el Modo revisión y las capas bloqueadas; la conexión solo funciona en su equipo (no sale a internet) y se apaga desmarcando la casilla.
 - **Probado con:** Claude Desktop y Microsoft Edge. Con otras IA o navegadores no se ha probado.
 
 ### Instalar el conector (Claude Desktop)
 
-Necesita **Claude Desktop** y FácilTrazo **rev27 o más nueva** (la versión se ve arriba a la izquierda, por ejemplo «v1.9.1 · rev27»). Con versiones anteriores las funciones nuevas del conector no están disponibles. No hace falta instalar Node.js: el conector usa el que trae Claude Desktop.
+Necesita **Claude Desktop** y FácilTrazo **rev28 o más nueva** (la versión se ve arriba a la izquierda, por ejemplo «v1.9.1 · rev28»). Con versiones anteriores las funciones nuevas del conector no están disponibles. No hace falta instalar Node.js: el conector usa el que trae Claude Desktop.
 
-1. Descargue **[FacilTrazo_conector_Claude_1.2.0.mcpb](https://github.com/BZYM0665/FacilTrazo-DWG/raw/main/conector/FacilTrazo_conector_Claude_1.2.0.mcpb)** (296.001 bytes). Para comprobar la descarga, su huella SHA-256 debe ser `cb2101c9006deaa3f52483e6584396ca0ed33d8ca4051ee84233137152f208d0`.
+1. Descargue **[FacilTrazo_conector_Claude_1.3.0.mcpb](https://github.com/BZYM0665/FacilTrazo-DWG/raw/main/conector/FacilTrazo_conector_Claude_1.3.0.mcpb)** (498.876 bytes). Para comprobar la descarga, su huella SHA-256 debe ser `899291da8253a55fe1ad177b2c3437bba094f51787354447e45a57f246a4c346`.
 2. En Claude Desktop abra **Configuración → Aplicación de escritorio → Extensiones** (botón «Gestionar») → **Configuración avanzada**. En la sección «Extension Developer» (desarrollador de extensiones) pulse **Install Extension…** (instalar extensión) y elija el archivo. También puede arrastrar el archivo a esa pantalla. En Windows, el doble clic puede abrir el Bloc de notas si ese tipo de archivo no está asociado a ningún programa: use el botón. Los nombres exactos de las pantallas pueden cambiar con la versión de Claude Desktop.
 3. **Cierre Claude Desktop por completo** (ícono de la bandeja del sistema → Salir) y ábralo de nuevo. Sin esto, la conversación puede seguir usando una versión anterior del conector.
 4. Abra FácilTrazo y, en una conversación nueva de Claude, pida: «conecta FácilTrazo». Si no conecta sola, pegue el código de conexión que Claude le muestre en **⚙ Configuración › General › Conectar con IA**. Edge puede preguntar si permite «Acceder a otras aplicaciones y servicios en este dispositivo»: pulse **Permitir**.
