@@ -31,7 +31,7 @@ Corre completo en el navegador (Windows, Linux y otros sistemas) y se puede inst
 
 ## Descargar para el computador
 
-Las versiones de escritorio 1.0.5 traen el programa 1.9.1 · rev27 dentro de una ventana propia, y no necesitan internet. La versión web es la rev28, que agrega el uso de las herramientas de dibujo desde la conexión con IA. Se descargan desde **[Releases](https://github.com/BZYM0665/FacilTrazo-DWG/releases/latest)**, en la lista «Assets». Son para equipos de 64 bits (x86-64).
+Las versiones de escritorio 1.0.5 traen el programa 1.9.1 · rev27 dentro de una ventana propia, y no necesitan internet. La versión web es la rev29: la rev28 agregó el uso de las herramientas de dibujo desde la conexión con IA y la rev29 hace que círculos, arcos y elipses tomen el espesor de línea de su capa. Se descargan desde **[Releases](https://github.com/BZYM0665/FacilTrazo-DWG/releases/latest)**, en la lista «Assets». Son para equipos de 64 bits (x86-64).
 
 | Sistema | Archivo | Cómo se usa |
 |---|---|---|
