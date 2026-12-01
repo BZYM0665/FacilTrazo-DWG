@@ -16,7 +16,7 @@ Corre completo en el navegador (Windows, Linux y otros sistemas) y se puede inst
 - **Abrir y guardar:** DWG y DXF de AutoCAD (versiones 2004 a 2018) y **DFT** (`.dft`, el formato propio de FácilTrazo). Ya no se ofrece guardar en `.json`; un `.json` antiguo se abre igual y queda como `.dft` (el archivo original no se modifica).
 - **Aviso de unidad al abrir DWG o DXF:** si el tamaño del plano no calza con la unidad que declara el archivo, el programa lo avisa en un recuadro, muestra cuánto mediría y propone otra unidad.
 - **Guardar / Guardar como:** Guardar escribe sobre el mismo archivo y avisa; Guardar como pide nombre y formato. Un DWG o DXF de otro programa nunca se sobrescribe.
-- **DWG/DXF guardados por FácilTrazo:** llevan dentro, ocultos, los datos propios del programa (cotas editables, hojas y ventanas, marcas de revisión), así que al reabrirlos vuelve todo igual. Si el archivo se modifica en otro programa, se abre solo la geometría. No se ha probado con AutoCAD.
+- **DWG/DXF guardados por FácilTrazo:** llevan dentro, ocultos, los datos propios del programa (cotas editables, hojas y ventanas, marcas de revisión), así que al reabrirlos vuelve todo igual. Desde la rev30, las hojas se guardan además como hojas de AutoCAD, con sus ventanas (los objetos incrustados, como logos OLE, no se exportan). Si el archivo se modifica en otro programa, se abre solo la geometría. No se ha probado con AutoCAD.
 - **Hojas:** el botón **🖨 PDF** de la hoja genera un **PDF vectorial** (texto seleccionable, tamaño exacto del papel); con **Mayús + clic** genera el PDF de imagen de antes. **Cubicación y revisión** mide con valores reales tanto en el Modelo como en la hoja (en la hoja, a través de una ventana).
 
 ## Qué hay en este repositorio
@@ -31,7 +31,7 @@ Corre completo en el navegador (Windows, Linux y otros sistemas) y se puede inst
 
 ## Descargar para el computador
 
-Las versiones de escritorio 1.0.5 traen el programa 1.9.1 · rev27 dentro de una ventana propia, y no necesitan internet. La versión web es la rev29: la rev28 agregó el uso de las herramientas de dibujo desde la conexión con IA y la rev29 hace que círculos, arcos y elipses tomen el espesor de línea de su capa. Se descargan desde **[Releases](https://github.com/BZYM0665/FacilTrazo-DWG/releases/latest)**, en la lista «Assets». Son para equipos de 64 bits (x86-64).
+Las versiones de escritorio 1.0.5 traen el programa 1.9.1 · rev27 dentro de una ventana propia, y no necesitan internet. La versión web es la rev30: la rev28 agregó el uso de las herramientas de dibujo desde la conexión con IA y la rev29 hace que círculos, arcos y elipses tomen el espesor de línea de su capa; la rev30 guarda las hojas en DWG y DXF como hojas de AutoCAD. Se descargan desde **[Releases](https://github.com/BZYM0665/FacilTrazo-DWG/releases/latest)**, en la lista «Assets». Son para equipos de 64 bits (x86-64).
 
 | Sistema | Archivo | Cómo se usa |
 |---|---|---|
