@@ -31,7 +31,7 @@ Corre completo en el navegador (Windows, Linux y otros sistemas) y se puede inst
 
 ## Descargar para el computador
 
-Las versiones de escritorio 1.0.5 traen el programa 1.9.1 · rev27 dentro de una ventana propia, y no necesitan internet. La versión web es la rev30: la rev28 agregó el uso de las herramientas de dibujo desde la conexión con IA y la rev29 hace que círculos, arcos y elipses tomen el espesor de línea de su capa; la rev30 guarda las hojas en DWG y DXF como hojas de AutoCAD. Se descargan desde **[Releases](https://github.com/BZYM0665/FacilTrazo-DWG/releases/latest)**, en la lista «Assets». Son para equipos de 64 bits (x86-64).
+Las versiones de escritorio 1.0.5 traen el programa 1.9.1 · rev27 dentro de una ventana propia, y no necesitan internet. La versión web es la rev31: la rev28 agregó el uso de las herramientas de dibujo desde la conexión con IA y la rev29 hace que círculos, arcos y elipses tomen el espesor de línea de su capa; la rev30 guarda las hojas en DWG y DXF como hojas de AutoCAD; y la rev31 hace que la ventana se enlace con todas las conversaciones de IA que tengan el conector abierto. Se descargan desde **[Releases](https://github.com/BZYM0665/FacilTrazo-DWG/releases/latest)**, en la lista «Assets». Son para equipos de 64 bits (x86-64).
 
 | Sistema | Archivo | Cómo se usa |
 |---|---|---|
@@ -55,7 +55,7 @@ Notas:
 
 FácilTrazo puede trabajar junto a una IA que usted ya use. Se activa en **⚙ Configuración › General › «Conectar con IA»** (viene apagado).
 
-- **Cómo funciona:** la IA se conecta por un conector local («FácilTrazo», estándar MCP) que se instala aparte en Claude Desktop como extensión `.mcpb`. Está en la carpeta `conector/` de este repositorio; los pasos están en «Instalar el conector». Se pide en la conversación: «conecta FácilTrazo».
+- **Cómo funciona:** la IA se conecta por un conector local («FácilTrazo», estándar MCP) que se instala aparte en Claude Desktop como extensión `.mcpb`. Está en la carpeta `conector/` de este repositorio; los pasos están en «Instalar el conector». Se pide en la conversación: «conecta FácilTrazo». Desde la rev31, si hay varias conversaciones con el conector abierto (puertos 47821 a 47825), la ventana se enlaza con todas, así que no importa cuál le tocó a cada una. Conviene dibujar desde una conversación a la vez.
 - **Qué puede hacer la IA:** leer el dibujo abierto y medirlo; dibujar con las herramientas del propio programa, las mismas de los botones (líneas, círculos y arcos —también isométricos—, textos, directrices, cotas —incluidas las isométricas—, achurados, recortar, alargar, empalme, copiar, espejo, matrices, bloques y tablas, entre otras; no incluye insertar imágenes ni definir el área de impresión); modificar y borrar figuras (por figura, capa o zona); crear hojas con ventanas a escala; cambiar y cerrar dibujos abiertos; mirar una captura para comprobar el resultado; y guardar en DWG, DXF o DFT (completo o solo una parte) o en PDF de una hoja. Para esto hace falta el conector 1.3.0 y FácilTrazo rev28 o más nueva (con rev27 funciona todo, salvo el uso de las herramientas de dibujo).
 - **Control suyo:** cada orden de la IA es un paso que se puede **deshacer**; respeta el Modo revisión y las capas bloqueadas; la conexión solo funciona en su equipo (no sale a internet) y se apaga desmarcando la casilla.
 - **Probado con:** Claude Desktop y Microsoft Edge. Con otras IA o navegadores no se ha probado.
