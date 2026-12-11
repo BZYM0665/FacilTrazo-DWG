@@ -18805,7 +18805,7 @@ function ser(d,e,detail){
           o.texto_caja=[r3(Math.min(...xs)),r3(Math.min(...ys)),r3(Math.max(...xs)),r3(Math.max(...ys))]}
       }catch(err){}
       if(e.textAt)o.texto_posicion_fija=true;if(e.textSide)o.texto_lado=e.textSide==='start'?'inicio':'fin';
-      if(e.arrowMode==='out')o.flechas='afuera';
+      if(e.arrowMode==='out')o.flechas='afuera';if(typeof e.exo==='number')o.separacion_linea_auxiliar=r3(e.exo);
       if(e.obl)o.isometrica_eje_grados=r3(((Math.atan2(e.obl.y,e.obl.x)/DEG)%180+180)%180);
       if(e.isoPrefix)o.isometrica_circulo=e.isoPrefix==='R'?'radio':'diametro';
       break}
@@ -19169,6 +19169,7 @@ function makeRoundDim(d,base,s,w,ctx,md){
     else if(md==='diametro'&&pos)e.p2=pos;
   }
   const th=hayValor(s.altura_texto)?s.altura_texto:ctx.dimTH,as=hayValor(s.flecha)?s.flecha:ctx.dimAS;
+  if(s.separacion_linea_auxiliar!==undefined&&s.separacion_linea_auxiliar!==null&&s.separacion_linea_auxiliar!=='auto')e.exo=num(s.separacion_linea_auxiliar,w+'.separacion_linea_auxiliar');   // rev38: DIMEXO propio de esta cota
   if(hayValor(th))e.textHeight=num(th,w+'.altura_texto',{pos:true});
   if(hayValor(as))e.arrowSize=num(as,w+'.flecha',{pos:true});
   return e;
@@ -19229,6 +19230,7 @@ function makeEntity(d,s,i,ctx){
       if(!modo)throw new IaError(w+'.modo: alineada, horizontal, vertical, radio, radio_directriz, diametro, radio_iso o diametro_iso');
       const e={...base,color:s.color?base.color:undefined,type:'dimension',dimType:modo,p1:pt(s.p1,w+'.p1'),p2:pt(s.p2,w+'.p2'),p3:pt(s.posicion,w+'.posicion (por donde pasa la línea de cota)')};
       const th=s.altura_texto!==undefined?s.altura_texto:ctx.dimTH,as=s.flecha!==undefined?s.flecha:ctx.dimAS;
+      if(s.separacion_linea_auxiliar!==undefined&&s.separacion_linea_auxiliar!==null&&s.separacion_linea_auxiliar!=='auto')e.exo=num(s.separacion_linea_auxiliar,w+'.separacion_linea_auxiliar');   // rev38: DIMEXO propio de esta cota
       if(th!==undefined&&th!==null)e.textHeight=num(th,w+'.altura_texto',{pos:true});
       if(as!==undefined&&as!==null)e.arrowSize=num(as,w+'.flecha',{pos:true});
       if(s.texto_posicion!==undefined&&s.texto_posicion!==null)e.textAt=pt(s.texto_posicion,w+'.texto_posicion');
@@ -19368,6 +19370,8 @@ function propsFor(d,e,p,w){
       if(p.texto_lado!==undefined)np.textSide=dimSide(p.texto_lado,w+'.texto_lado');
       if(p.texto_linea_guia!==undefined)np.textLeader=p.texto_linea_guia===false?false:undefined;
       if(p.flechas!==undefined)np.arrowMode=dimArrows(p.flechas,w+'.flechas');
+      // rev38: separación entre la pieza y la línea auxiliar en ESTA cota (null o "auto" = la del dibujo / 0,25 × altura)
+      if(p.separacion_linea_auxiliar!==undefined){const v=p.separacion_linea_auxiliar;if(v===null||v==='auto')np.exo=undefined;else{const n=num(v,w+'.separacion_linea_auxiliar');if(n<0)throw new IaError(w+'.separacion_linea_auxiliar no puede ser negativa');np.exo=n}}
       break;
   }
   if(!Object.keys(np).length){
