@@ -15977,6 +15977,13 @@ function _commitPaste(c,dx,dy,info){
   invalidateEntitiesCache();onChange();
   setMsg(`Pegadas ${out.length} figura(s)`+(c.from&&c.from!==app.currentFileName?' desde '+c.from:'')+(info?' · '+info.list.map(x=>'«'+x.name+'» quedó como «'+x.newName+'»').join(', '):''));
 }
+// rev38: para la conexión con IA, copiar figuras a otra pestaña sin tocar el portapapeles del usuario
+window.__ftClipApi={
+  clipOf(es){const b=bboxAll(es)||[0,0,0,0];const lay=new Map();for(const e of es){const l=app.d.layers.find(x=>x.id===e.layerId);if(l)lay.set(l.id,l)}
+    return{ents:es.map(e=>{const c=clone(e);delete c._layer;return c}),base:{x:b[0],y:b[1]},layers:[...lay.values()].map(clone),from:app.currentFileName,n:es.length}},
+  paste(c,dx,dy){let info=null;try{info=_blockConflicts(c)}catch(err){info=null}_commitPaste(c,dx,dy,info||null);
+    return{ids:(app.d.selection||[]).slice(),bloques_renombrados:info?info.list.map(x=>({antes:x.name,ahora:x.newName})):[]}}
+};
 function pasteAt(c,dx,dy){
   let info=null;try{info=_blockConflicts(c)}catch(err){info=null}
   if(!info){_commitPaste(c,dx,dy,null);return}
@@ -19097,7 +19104,7 @@ function dimArrows(v,what){
 }
 
 // ---------- rev27: elipses y cotas de radio / diámetro (las mismas figuras que crean los botones) ----------
-const ROUND_DIMS={radio:1,radio_directriz:1,diametro:1,radio_iso:1,diametro_iso:1};
+const ROUND_DIMS={radio:1,radio_directriz:1,diametro:1,radio_iso:1,diametro_iso:1,radio_iso_directriz:1,diametro_iso_directriz:1};
 const CARAS={superior:'top',top:'top',izquierda:'left',left:'left',derecha:'right',right:'right',inclinada:'incl'};
 const CARA_ES={top:'superior',left:'izquierda',right:'derecha',incl:'inclinada'};
 const hayValor=v=>v!==undefined&&v!==null&&v!=='';
@@ -19164,6 +19171,16 @@ function makeRoundDim(d,base,s,w,ctx,md){
   const t=dimTarget(d,s,w,ctx);
   const pos=hayValor(s.posicion)?pt(s.posicion,w+'.posicion'):null;
   const e={...base,color:s.color?base.color:undefined,type:'dimension'};
+  if(md==='radio_iso_directriz'||md==='diametro_iso_directriz'){
+    // rev38: Ø/R isométrico con directriz (flecha al borde y texto afuera, sin cruzar la pieza)
+    const info=t.type==='ellipse'?isoCircleInfo(t):null;
+    if(!info&&!hayValor(s.texto))throw new IaError(w+': esa figura no es un círculo isométrico de cara superior, izquierda o derecha. Para una elipse en cara inclinada indique "texto" (por ejemplo "Ø100")');
+    if(!pos)throw new IaError(w+': "'+md+'" necesita "posicion" (dónde va el texto, fuera del círculo)');
+    const L=window.__ftIsoLeader(t,info,pos,md==='radio_iso_directriz'?'R':'Ø',base);
+    if(hayValor(s.texto))L.text=String(s.texto);
+    if(hayValor(s.altura_texto))L.height=num(s.altura_texto,w+'.altura_texto',{pos:true});if(hayValor(s.flecha))L.asz=num(s.flecha,w+'.flecha',{pos:true});
+    return L;
+  }
   if(md==='radio_iso'||md==='diametro_iso'){
     const info=t.type==='ellipse'?isoCircleInfo(t):null;
     if(!info)throw new IaError(w+': esa figura no es un círculo isométrico (cara superior, izquierda o derecha). Para un círculo normal use modo "radio" o "diametro"; los círculos en cara inclinada todavía no se pueden acotar');
@@ -19239,7 +19256,7 @@ function makeEntity(d,s,i,ctx){
       const md=String(s.modo||'alineada').toLowerCase().replace(/[ -]/g,'_').replace('diámetro','diametro').replace('isométrico','iso');
       if(ROUND_DIMS[md])return makeRoundDim(d,base,s,w,ctx,md);
       const modo={alineada:'aligned',aligned:'aligned',horizontal:'horizontal',vertical:'vertical'}[md];
-      if(!modo)throw new IaError(w+'.modo: alineada, horizontal, vertical, radio, radio_directriz, diametro, radio_iso o diametro_iso');
+      if(!modo)throw new IaError(w+'.modo: alineada, horizontal, vertical, radio, radio_directriz, diametro, radio_iso, diametro_iso, radio_iso_directriz o diametro_iso_directriz');
       const e={...base,color:s.color?base.color:undefined,type:'dimension',dimType:modo,p1:pt(s.p1,w+'.p1'),p2:pt(s.p2,w+'.p2'),p3:pt(s.posicion,w+'.posicion (por donde pasa la línea de cota)')};
       const th=s.altura_texto!==undefined?s.altura_texto:ctx.dimTH,as=s.flecha!==undefined?s.flecha:ctx.dimAS;
       if(s.separacion_linea_auxiliar!==undefined&&s.separacion_linea_auxiliar!==null&&s.separacion_linea_auxiliar!=='auto')e.exo=num(s.separacion_linea_auxiliar,w+'.separacion_linea_auxiliar');   // rev38: DIMEXO propio de esta cota
@@ -19296,6 +19313,17 @@ OPS.dibujar=async a=>{
   const out={...cur(d),creadas:ents.length,ids:ents.map(e=>e.id),capas_creadas:ctx.created,limites:bboxOf(d.entities)};
   const H=ents.filter(e=>e.type==='hatch');
   if(H.length)out.achurados=H.map(e=>({id:e.id,patron:e.pattern,angulo_grados:r3(e.angle/DEG),espaciado:r3(e.spacing),area:r3(polyArea([...e.points,e.points[0]])-(e.holes||[]).reduce((t,h)=>t+polyArea([...h,h[0]]),0)),huecos:(e.holes||[]).length,vertices:e.points.length}));
+  // rev38: cotas cuyos puntos de medida no tocan ninguna figura (por ejemplo, la referencia superior de una cota de
+  // alto puesta "en el aire" porque no había una arista libre): se avisa para revisarla
+  try{
+    const geo=d.entities.filter(e=>!['dimension','text','leader','hatch','viewport','table'].includes(e.type));
+    const libre=q=>{for(const g of geo){const n=getNearestPointOnEntity(g,q.x,q.y);if(n&&Math.hypot(n.x-q.x,n.y-q.y)<0.05)return false}return true};
+    const sueltas=[];
+    for(const e of ents){if(!e||e.type!=='dimension'||e.isoPrefix||['radial','radiusline','diameter','angular'].includes(e.dimType))continue;
+      const k=[];if(e.p1&&libre(e.p1))k.push('p1 '+JSON.stringify(P(e.p1)));if(e.p2&&libre(e.p2))k.push('p2 '+JSON.stringify(P(e.p2)));
+      if(k.length)sueltas.push('cota '+e.id+': '+k.join(' y '))}
+    if(sueltas.length)avisos.push('Puntos de cota que no tocan ninguna figura (quedan "en el aire"): '+sueltas.join('; ')+'. Revise que midan desde aristas reales; si no hay una arista libre, mida desde otra arista o agregue una línea de referencia.');
+  }catch(err){}
   if(ctx.sinDefinir&&ctx.sinDefinir.length)avisos.push('Capa(s) creada(s) en blanco, continua y 0,25 mm porque no estaban definidas: '+ctx.sinDefinir.join(', ')+'. Para darles color y tipo de línea use ft_capas accion "crear" (o "propiedades") con ese nombre, o "capas_nuevas" en esta misma llamada.');
   if(avisos.length)out.avisos=avisos;
   return out;
@@ -19868,7 +19896,7 @@ OPS.pestanas=async a=>{
   if(!F)throw new IaError('Esta versión de FácilTrazo no maneja pestañas');
   const act=String(a.accion||'listar').toLowerCase();
   if(act==='listar')return{pestanas:tabList()};
-  if(act!=='activar'&&act!=='cerrar')throw new IaError('accion desconocida ("'+a.accion+'"). Use: listar, activar, cerrar');
+  if(act!=='activar'&&act!=='cerrar'&&act!=='copiar')throw new IaError('accion desconocida ("'+a.accion+'"). Use: listar, activar, cerrar, copiar');
   const list=tabList();
   const limpio=n=>String(n||'').trim().toLowerCase().replace(/\.(dft|json|dwg|dxf|ftz)$/,'');
   let t=null;
@@ -19885,6 +19913,26 @@ OPS.pestanas=async a=>{
   if(document.querySelector('.modal-overlay.visible'))throw new IaError('Hay un cuadro abierto en FácilTrazo: pida al usuario que lo cierre primero');
   const i=t.numero-1;
   const antes=F.active();
+  if(act==='copiar'){
+    // rev38: copia figuras de la pestaña ACTIVA a la pestaña indicada (numero/nombre), en las mismas coordenadas
+    // (o desplazadas dx, dy). Capas que falten se crean iguales; bloques con el mismo nombre y otra forma se renombran.
+    // Al terminar queda activa la pestaña de destino. Se deshace allí con Ctrl+Z.
+    if(i===antes)throw new IaError('copiar: la pestaña de destino es la misma que la activa');
+    const api=window.__ftClipApi;if(!api)throw new IaError('Esta versión no puede copiar entre pestañas');
+    const src=docWrite({revision:a.revision});
+    const info={bloqueadas:0};
+    const sel=Array.isArray(a.ids)&&a.ids.length?{ids:a.ids}:{de_capas:a.de_capas,zona:a.zona,zona_modo:a.zona_modo};
+    let es=selEnts(src,sel,'copiar',info).filter(e=>e.type!=='viewport');
+    const ids=new Set(expandIdsToGroups(src,es.map(e=>e.id)));es=src.entities.filter(e=>ids.has(e.id)&&e.type!=='viewport');
+    if(!es.length)throw new IaError('copiar: no hay figuras para copiar');
+    const c=api.clipOf(es),origen=app.currentFileName;
+    const dx=hayValor(a.dx)?+a.dx:0,dy=hayValor(a.dy)?+a.dy:0;
+    F.switchTo(i);if(F.active()!==i)throw new IaError('No se pudo cambiar a la pestaña de destino');
+    const dst=app.d;if(dst.cfg&&dst.cfg.review){F.switchTo(antes);throw new IaError('El dibujo de destino está en modo revisión (protegido)')}
+    const r=api.paste(c,dx,dy);
+    setMsg('🤖 IA: copió '+es.length+' figura(s) desde '+origen);
+    return{revision:revOf(dst),pestanas:tabList(),activa:app.currentFileName,desde:origen,copiadas:es.length,ids:r.ids,bloques_renombrados:r.bloques_renombrados};
+  }
   if(act==='activar'){
     F.switchTo(i);
     if(F.active()!==i)throw new IaError('No se pudo cambiar de pestaña');
@@ -23151,6 +23199,47 @@ runExplode=function(){
   if(rest.length){_rex38.apply(this,arguments)}
   d.selection=[];onChange();
   setMsg('Descomponer: '+n+' elipse(s) pasadas a '+adds.length+' arcos de círculo tangentes (16 por elipse completa)'+(rest.length?' · el resto de la selección se descompuso aparte':''));
+};
+})();
+// ----- rev38: Ø / R de un círculo isométrico con DIRECTRIZ -----
+// En vez de una cota alineada cuyas líneas cruzan la pieza, una flecha que toca el borde del círculo (en la dirección
+// del cursor) y un texto afuera ("Ø100" o "R50", con la medida verdadera). Queda como directriz: se edita igual que cualquiera.
+(function(){
+'use strict';
+function isoLeader(e,info,cur,kind,base){
+  const C=e.center;let dx=cur.x-C.x,dy=cur.y-C.y;if(Math.hypot(dx,dy)<1e-9){dx=1;dy=1}
+  // punto del borde en la dirección del cursor (cruce del rayo centro→cursor con la elipse)
+  const det=e.ux*e.vy-e.uy*e.vx;let tip;
+  if(Math.abs(det)>1e-12){const a=(dx*e.vy-dy*e.vx)/det,b=(e.ux*dy-e.uy*dx)/det,l=Math.hypot(a,b)||1;const t=Math.atan2(b/l,a/l);
+    tip={x:C.x+Math.cos(t)*e.ux+Math.sin(t)*e.vx,y:C.y+Math.cos(t)*e.uy+Math.sin(t)*e.vy}}
+  else tip={...C};
+  const h=dimSettings.textHeight,asz=dimSettings.arrowSize;
+  let knee={x:cur.x,y:cur.y};
+  if(Math.hypot(knee.x-C.x,knee.y-C.y)<=Math.hypot(tip.x-C.x,tip.y-C.y)+asz*2){const l=Math.hypot(dx,dy);knee={x:tip.x+dx/l*h*4,y:tip.y+dy/l*h*4}}
+  const side=knee.x>=C.x?1:-1;
+  const land={x:knee.x+side*h*1.5,y:knee.y};
+  const R=info?info.R:null;
+  const txt=R!=null?fmtDimText((kind==='R'?'R ':'⌀ ')+fmtLen(kind==='R'?R:2*R)):'';
+  return{...(base||baseProps(app.d)),type:'leader',p1:tip,verts:[knee,land],text:txt,height:h,asz};
+}
+window.__ftIsoLeader=isoLeader;
+if(typeof DimIsoCircTool!=='function')return;
+const P=DimIsoCircTool.prototype;
+const _opts=P.getOptions;
+P.getOptions=function(){const o=_opts.apply(this,arguments);o.push({id:'ldr',label:'↖ Con directriz',active:!!isoCircDimSettings.leader,alias:['l']});return o};
+const _setOpt=P.setOption;
+P.setOption=function(id){if(id==='ldr'){isoCircDimSettings.leader=!isoCircDimSettings.leader;setMsg(isoCircDimSettings.leader?'Ø / R isométrico CON DIRECTRIZ: el texto va afuera, sin líneas que crucen la pieza':'Ø / R isométrico como cota');try{if(typeof renderToolOptions==='function')renderToolOptions()}catch(e){}return}return _setOpt.apply(this,arguments)};
+const _md=P.onMouseDown;
+P.onMouseDown=function(w,c){
+  if(!this.circ||!isoCircDimSettings.leader)return _md.apply(this,arguments);
+  const L=isoLeader(this.circ,this.info,{x:w.x,y:w.y},isoCircDimSettings.kind,baseProps(c.d));
+  executeCommand(c.d,new AddEntityCommand(c.d,L));c.onChange();this.cancel();
+  c.setMsg('Directriz creada ('+L.text+') · siguiente: clic sobre otro círculo isométrico · Esc termina');
+};
+const _dp=P.drawPreview;
+P.drawPreview=function(x){
+  if(!this.circ||!this.cur||!isoCircDimSettings.leader)return _dp.apply(this,arguments);
+  try{drawLeader(x,isoLeader(this.circ,this.info,this.cur,isoCircDimSettings.kind,{}),dimSettings.color,false,true)}catch(e){}
 };
 })();
 </script>
