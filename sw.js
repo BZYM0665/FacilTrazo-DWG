@@ -1,7 +1,7 @@
 // FácilTrazo — service worker: deja la aplicación disponible sin internet.
 // Estrategia: intenta la red primero (para recibir actualizaciones) y, si no hay
 // conexión, sirve la última copia guardada. La versión se cambia en cada publicación.
-const VERSION = 'ft-202612111700-rev38';
+const VERSION = 'ft-202612112030-rev38a';
 const FILES = ['./', './index.html', './manifest.webmanifest',
   './icono-ft-192.png', './icono-ft-512.png', './icono-ft-maskable-192.png', './icono-ft-maskable-512.png'];
 
