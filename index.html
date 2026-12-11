@@ -18692,8 +18692,11 @@ class IaError extends Error{constructor(msg,extra){super(msg);this.extra=extra}}
 
 // ---------- Revisión del dibujo (para que la IA no pise cambios del usuario) ----------
 const revs=new WeakMap();
-const revOf=d=>revs.get(d)||1;
-const bump=d=>{if(d)revs.set(d,revOf(d)+1)};
+// rev38: números únicos entre pestañas (antes cada dibujo contaba desde 1 y la revisión de una
+// pestaña podía coincidir o confundirse con la de otra).
+let revSeq=0;
+const revOf=d=>{if(!d)return 0;let v=revs.get(d);if(!v){v=++revSeq;revs.set(d,v)}return v};
+const bump=d=>{if(d)revs.set(d,++revSeq)};
 const _exec=executeCommand;
 executeCommand=function(d){
   const n=d.history.length,last=d.history[n-1];
@@ -18708,7 +18711,7 @@ const _redo=redo;redo=function(d){const r=_redo.apply(this,arguments);if(r)bump(
 const r3=v=>Math.round(v*1000)/1000;
 const P=p=>[r3(p.x),r3(p.y)];
 const DEG=Math.PI/180;
-const TIPO={line:'linea',polyline:'polilinea',rectangle:'rectangulo',circle:'circulo',arc:'arco',ellipse:'elipse',text:'texto',dimension:'cota',hatch:'achurado',viewport:'ventana',refline:'linea_ref'};
+const TIPO={line:'linea',polyline:'polilinea',rectangle:'rectangulo',circle:'circulo',arc:'arco',ellipse:'elipse',text:'texto',dimension:'cota',hatch:'achurado',viewport:'ventana',refline:'linea_ref',leader:'directriz'};
 const TIPO_INV={};Object.keys(TIPO).forEach(k=>TIPO_INV[TIPO[k]]=k);
 const LT={continua:'continuous',continuous:'continuous',guiones:'dashed',dashed:'dashed',punteada:'dot',dot:'dot',punto_raya:'dashdot',dashdot:'dashdot',centro:'center',center:'center',oculta:'hidden',hidden:'hidden',fantasma:'phantom',phantom:'phantom'};
 const LT_ES={continuous:'continua',dashed:'guiones',dot:'punteada',dashdot:'punto_raya',center:'centro',hidden:'oculta',phantom:'fantasma'};
@@ -18786,6 +18789,7 @@ function ser(d,e,detail){
     case'circle':o.centro=P(e.center);o.radio=r3(e.radius);break;
     case'arc':o.centro=P(e.center);o.radio=r3(e.radius);o.inicio_grados=r3(e.startAngle/DEG);o.fin_grados=r3(e.endAngle/DEG);o.largo=r3(e.radius*arcSweep(e));break;
     case'ellipse':serEllipse(o,e);break;
+    case'leader':o.punta=P(e.p1);o.vertices=(e.verts||[]).map(P);o.texto=e.text||'';if(e.height)o.altura=r3(e.height);if(e.asz)o.flecha=r3(e.asz);break;   // rev38
     case'viewport':o.x=r3(e.x);o.y=r3(e.y);o.ancho=r3(e.w);o.alto=r3(e.h);o.escala=scaleLabel(e.scale);o.centro_modelo=P(e.center);break;
     case'text':o.pos=P(e.pos);o.texto=e.text;o.altura=r3(e.height);if(e.angle)o.angulo_grados=r3(e.angle/DEG);if(e.font)o.fuente=e.font;if(e.halign)o.alineacion=e.halign;break;
     case'dimension':{
@@ -18832,7 +18836,12 @@ class FtSetActiveLayer{
 function docWrite(a){
   const d=app.d;
   if(d.cfg&&d.cfg.review)throw new IaError('El dibujo está en modo revisión (protegido): no se puede modificar. El usuario debe desactivarlo en ⚙ Configuración › Este dibujo › Modo revisión.');
-  if(a&&a.revision!==undefined&&a.revision!==null&&+a.revision!==revOf(d))throw new IaError('El dibujo cambió desde la última lectura (revisión actual '+revOf(d)+', esperada '+a.revision+'). Vuelve a leer antes de modificar.',{revision:revOf(d)});
+  if(a&&a.revision!==undefined&&a.revision!==null&&+a.revision!==revOf(d)){
+    // rev38: si esa revisión es de otra pestaña abierta, decirlo en vez de "el dibujo cambió"
+    let otra=null;try{const docs=typeof window.__ftDocs==='function'?window.__ftDocs():[];otra=docs.find(x=>x.d!==d&&revs.get(x.d)===+a.revision)}catch(err){}
+    if(otra)throw new IaError('La revisión '+a.revision+' es de la pestaña "'+otra.name+'", pero la pestaña activa es "'+app.currentFileName+'" (revisión '+revOf(d)+'). Activa la pestaña correcta con ft_pestanas o vuelve a leer esta.',{revision:revOf(d),pestana_activa:app.currentFileName,pestana_de_la_revision:otra.name});
+    throw new IaError('El dibujo cambió desde la última lectura (revisión actual '+revOf(d)+', esperada '+a.revision+'). Vuelve a leer antes de modificar.',{revision:revOf(d),pestana_activa:app.currentFileName});
+  }
   return d;
 }
 function getEnts(d,ids,what){
@@ -19295,9 +19304,34 @@ function propsFor(d,e,p,w){
       if(p.pos!==undefined)np.pos=pt(p.pos,w+'.pos');
       if(p.alineacion!==undefined){const h={izquierda:'left',centro:'center',derecha:'right',left:'left',center:'center',right:'right'}[String(p.alineacion).toLowerCase()];if(!h)throw new IaError(w+'.alineacion: izquierda, centro o derecha');np.halign=h;if(!e.valign)np.valign='tbottom'}
       break;
-    case'ellipse':
+    case'ellipse':{
       if(p.centro!==undefined)np.center=pt(p.centro,w+'.centro');
-      break;
+      // rev38: inicio y fin de un arco de elipse (en grados del parámetro, como t0_grados/t1_grados de ft_leer,
+      // o con un punto sobre la elipse: punto_inicio / punto_fin). "completa":true la vuelve a cerrar.
+      const C=np.center||e.center;
+      const tDe=(v,q)=>{const P0=pt(v,w+'.'+q);const x=P0.x-C.x,y=P0.y-C.y,det=e.ux*e.vy-e.uy*e.vx;
+        if(Math.abs(det)<1e-12)throw new IaError(w+': la elipse está degenerada');
+        const cs=(x*e.vy-y*e.vx)/det,sn=(e.ux*y-e.uy*x)/det;return Math.atan2(sn,cs)};
+      let t0=null,t1=null;
+      const gI=p.t0_grados!==undefined?p.t0_grados:p.inicio_grados,gF=p.t1_grados!==undefined?p.t1_grados:p.fin_grados;
+      if(gI!==undefined)t0=num(gI,w+'.t0_grados')*DEG;if(gF!==undefined)t1=num(gF,w+'.t1_grados')*DEG;
+      if(p.punto_inicio!==undefined)t0=tDe(p.punto_inicio,'punto_inicio');if(p.punto_fin!==undefined)t1=tDe(p.punto_fin,'punto_fin');
+      if(p.completa===true){np.t0=0;np.t1=Math.PI*2}
+      else if(t0!==null||t1!==null){
+        if(t0===null)t0=e.t0||0;if(t1===null)t1=isFullEllipse(e)?t0+Math.PI*2:e.t1;
+        while(t1<=t0+1e-9)t1+=Math.PI*2;while(t1-t0>Math.PI*2+1e-9)t1-=Math.PI*2;
+        if(Math.abs(t1-t0)<1e-6)throw new IaError(w+': inicio y fin coinciden');
+        np.t0=t0;np.t1=t1;
+      }
+      break}
+    case'leader':{
+      // rev38: texto de la directriz editable desde la conexión, en varias líneas ("\n" o "\\P" = nueva línea)
+      if(p.texto!==undefined){const t=String(p.texto).replace(/\\P/g,'\n').replace(/\r\n?/g,'\n').replace(/\s+$/,'');if(!t.trim())throw new IaError(w+'.texto vacío');np.text=t}
+      if(p.altura!==undefined||p.altura_texto!==undefined)np.height=num(p.altura!==undefined?p.altura:p.altura_texto,w+'.altura',{pos:true});
+      if(p.flecha!==undefined)np.asz=num(p.flecha,w+'.flecha',{pos:true});
+      if(p.punta!==undefined)np.p1=pt(p.punta,w+'.punta');
+      if(p.vertices!==undefined){if(!Array.isArray(p.vertices)||!p.vertices.length)throw new IaError(w+'.vertices: lista de 1 punto o más');np.verts=p.vertices.map((q,k)=>pt(q,w+'.vertices['+k+']'))}
+      break}
     case'viewport':
       if(p.escala!==undefined){const k=parseScale(p.escala,w+'.escala');if(k===null)throw new IaError(w+'.escala: indique una escala como "1:10"');np.scale=k}
       if(p.centro!==undefined)np.center=pt(p.centro,w+'.centro');
@@ -19336,7 +19370,10 @@ function propsFor(d,e,p,w){
       if(p.flechas!==undefined)np.arrowMode=dimArrows(p.flechas,w+'.flechas');
       break;
   }
-  if(!Object.keys(np).length)throw new IaError('Nada que cambiar en '+w+' (figura '+e.id+', tipo '+(TIPO[e.type]||e.type)+')');
+  if(!Object.keys(np).length){
+    const CAMPOS={ellipse:'centro, t0_grados / t1_grados (o inicio_grados / fin_grados), punto_inicio / punto_fin, completa',leader:'texto (\\n = nueva línea), altura, flecha, punta, vertices'};   // rev38
+    throw new IaError('Nada que cambiar en '+w+' (figura '+e.id+', tipo '+(TIPO[e.type]||e.type)+')'+(CAMPOS[e.type]?'. Campos de este tipo: '+CAMPOS[e.type]+' (y color, grosor, tipo_linea, capa)':''));
+  }
   return np;
 }
 // rev27: las figuras se pueden elegir por "ids", o por capa ("de_capas") y/o zona ("zona")
@@ -20133,7 +20170,7 @@ function hLlenar(s,w){
     for(const b of s.pulsar){const key=/cancel/i.test(b)?'Escape':'Enter';dlg.dispatchEvent(new KeyboardEvent('keydown',{key,bubbles:true,cancelable:true}))}
     return;
   }
-  for(const[id,v]of Object.entries(s.campos)){
+  for(let[id,v]of Object.entries(s.campos)){
     const el=dlg.querySelector('#'+CSS.escape(id));
     if(!el||!/^(INPUT|SELECT|TEXTAREA)$/.test(el.tagName))throw new IaError(w+': el cuadro no tiene el campo "'+id+'". Campos: '+hDialogInfo(dlg).campos.map(c=>c.id).join(', '),{cuadro:hDialogInfo(dlg)});
     if(el.type==='checkbox'||el.type==='radio')el.checked=!!v;
