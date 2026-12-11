@@ -7652,7 +7652,8 @@ TrimTool.prototype.onMouseDown=function(w,s,c){
   if(!nearest){c.setMsg('No hay ninguna figura recortable bajo el cursor (línea, eje, círculo, arco, polilínea o rectángulo)');return}
   const target=nearest.entity;
   const bb=computeEntityBBox(target)||[clickPt.x,clickPt.y,clickPt.x,clickPt.y];
-  const cuttingEdges=entitiesInRect(bb[0],bb[1],bb[2],bb[3]).filter(e=>e.id!==target.id&&e.type!=='dimension'&&e.type!=='hatch'&&e.type!=='text'&&e.type!=='table'&&editableEntity(c.d,e));
+  const pd=Math.max(0.05,0.002*Math.max(bb[2]-bb[0],bb[3]-bb[1]));   // rev38: margen, para bordes que solo tocan la figura
+  const cuttingEdges=entitiesInRect(bb[0]-pd,bb[1]-pd,bb[2]+pd,bb[3]+pd).filter(e=>e.id!==target.id&&e.type!=='dimension'&&e.type!=='hatch'&&e.type!=='text'&&e.type!=='table'&&editableEntity(c.d,e));
   // las líneas de referencia (infinitas) no están en el índice por zona: se agregan siempre
   for(const e of c.d.entities)if(e.type==='refline'&&e.id!==target.id&&editableEntity(c.d,e)&&!cuttingEdges.includes(e))cuttingEdges.push(e);
   const result=computeTrimResult(target,cuttingEdges,clickPt);
@@ -9936,7 +9937,8 @@ function trimAtPoint(pt,c,tol){
   if(!r)return{error:'No hay ninguna figura recortable bajo el cursor'};
   const target=r.entity;
   const bb=computeEntityBBox(target)||[pt.x,pt.y,pt.x,pt.y];
-  const edges=entitiesInRect(bb[0],bb[1],bb[2],bb[3]).filter(e=>e.id!==target.id&&e.type!=='dimension'&&e.type!=='hatch'&&e.type!=='text'&&e.type!=='table'&&e._layer&&e._layer.visible);
+  const pd=Math.max(0.05,0.002*Math.max(bb[2]-bb[0],bb[3]-bb[1]));   // rev38: margen, para bordes que solo tocan la figura
+  const edges=entitiesInRect(bb[0]-pd,bb[1]-pd,bb[2]+pd,bb[3]+pd).filter(e=>e.id!==target.id&&e.type!=='dimension'&&e.type!=='hatch'&&e.type!=='text'&&e.type!=='table'&&e._layer&&e._layer.visible);
   const res=computeTrimResult(target,edges,pt);
   if(res.error)return res;
   return{cmd:new ReplaceEntityCommand(c.d,target.id,res.entities),entities:res.entities};
