@@ -8,7 +8,7 @@ import { fileURLToPath } from 'url';
 const aqui = path.dirname(fileURLToPath(import.meta.url));
 const [ejecutable, puerto] = process.argv.slice(2);
 const dibujo = path.join(aqui, 'prueba.dft');
-const esperado = { build: '1.9.1-rev27', version: '1.0.5', figuras: JSON.parse(fs.readFileSync(dibujo, 'utf8')).entities.length };
+const esperado = { build: '1.9.1-rev38', version: '1.0.6', figuras: JSON.parse(fs.readFileSync(dibujo, 'utf8')).entities.length };
 const extra = (process.env.EXTRA_ARGS || '').split(' ').filter(Boolean);
 const app = spawn(path.resolve(ejecutable), [...extra, `--remote-debugging-port=${puerto}`, dibujo],
   { stdio: 'ignore', detached: process.platform !== 'win32' });

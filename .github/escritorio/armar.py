@@ -8,14 +8,14 @@ SALIDA (resultado) y TRABAJO (temporales). Solo cambia el programa (app.asar) y 
 import hashlib, os, re, shutil, subprocess, sys
 
 AQUI = os.path.dirname(os.path.abspath(__file__))
-VER = '1.0.5'
+VER = '1.0.6'
 BASE = os.path.abspath(os.environ.get('BASE', 'base'))
 PROGRAMA = os.path.abspath(os.environ.get('PROGRAMA', 'programa/index.html'))
 SALIDA = os.path.abspath(os.environ.get('SALIDA', 'salida'))
 TRABAJO = os.path.abspath(os.environ.get('TRABAJO', 'trabajo'))
 ASAR = os.path.join(AQUI, 'node_modules', '.bin', 'asar')
 
-SHA_PROGRAMA = '893e964f44c988db34c1498b4bf928c569a30465bdf43e994c443335fed8b0c8'  # 1.9.1-rev27
+SHA_PROGRAMA = '960bbfad4068f222914c8d4904dbc1876d4c873a68c8632e8f544a509515ea27'  # 1.9.1-rev38
 SHA_BASE = {
     'FacilTrazo-1.0.3-Linux.AppImage': 'e27bb9ec47ec7dccf34190907948edb4a0768c051d50582087a8d45fd912e233',
     'FacilTrazo-1.0.3-Linux.deb': '174557b9b456ccca323dd02bdcb30e9ed8a13302ed102bff943dfb8fc16e6bad',
@@ -51,7 +51,7 @@ def limpia(ruta):
 def nuevo_asar(asar_103, destino):
     src = limpia(os.path.join(TRABAJO, 'asar_src'))
     run(ASAR, 'extract', asar_103, src)
-    assert sha(PROGRAMA) == SHA_PROGRAMA, 'index.html no es el de la rev27'
+    assert sha(PROGRAMA) == SHA_PROGRAMA, 'index.html no es el de la rev38'
     shutil.copyfile(PROGRAMA, os.path.join(src, 'app', 'index.html'))
     ruta = os.path.join(src, 'main.js')
     m = open(ruta, encoding='utf-8', newline='').read()

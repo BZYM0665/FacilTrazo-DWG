@@ -1,4 +1,4 @@
-# Arma los paquetes de FácilTrazo de escritorio 1.0.5, los prueba en Windows y deja el
+# Arma los paquetes de FácilTrazo de escritorio 1.0.6, los prueba en Windows y deja el
 # Release en BORRADOR. Solo corre a mano (pestaña Actions → "Run workflow") y no publica nada:
 # el borrador se publica desde la página Releases con el botón "Publish release".
 name: Armar descargables de escritorio
@@ -10,9 +10,9 @@ permissions:
   contents: read
 
 env:
-  # commit del programa que va dentro (1.9.1 · rev27)
-  PROGRAMA_COMMIT: d0f728b347ac9d9651ca39fdfa27136f6cce1daf
-  ETIQUETA: escritorio-v1.0.5
+  # commit del programa que va dentro (1.9.1 · rev38)
+  PROGRAMA_COMMIT: 97ffc94694fef28c67fb397ee0df81866f341618
+  ETIQUETA: escritorio-v1.0.6
 
 jobs:
   armar:
@@ -80,7 +80,7 @@ jobs:
       - name: Instalar
         shell: pwsh
         run: |
-          $p = Start-Process -FilePath "salida\FacilTrazo-1.0.5-Windows-instalador.exe" -ArgumentList '/S' -Wait -PassThru
+          $p = Start-Process -FilePath "salida\FacilTrazo-1.0.6-Windows-instalador.exe" -ArgumentList '/S' -Wait -PassThru
           if ($p.ExitCode -ne 0) { throw "el instalador devolvió $($p.ExitCode)" }
           $exe = Get-ChildItem "$env:LOCALAPPDATA\Programs" -Recurse -Filter FacilTrazo.exe | Select-Object -First 1
           if (-not $exe) { throw "no quedó instalado" }
@@ -91,7 +91,7 @@ jobs:
         run: node .github/escritorio/probar.mjs "$env:EXE" 9222
 
       - name: Abrir el portable
-        run: node .github/escritorio/probar.mjs salida\FacilTrazo-1.0.5-Windows-portable.exe 9223
+        run: node .github/escritorio/probar.mjs salida\FacilTrazo-1.0.6-Windows-portable.exe 9223
 
       - name: Desinstalar
         shell: pwsh
@@ -125,8 +125,8 @@ jobs:
             gh release delete "$ETIQUETA" -R "$GITHUB_REPOSITORY" --yes
           fi
           gh release create "$ETIQUETA" salida/* -R "$GITHUB_REPOSITORY" --draft --target "$PROGRAMA_COMMIT" \
-            --title "FácilTrazo Escritorio 1.0.5" --notes-file .github/escritorio/Descripcion_release_escritorio_1.0.5.md
+            --title "FácilTrazo Escritorio 1.0.6" --notes-file .github/escritorio/Descripcion_release_escritorio_1.0.6.md
           {
             echo "## Borrador listo"
-            echo "Abra la página **Releases** del repositorio, entre al borrador «FácilTrazo Escritorio 1.0.5» y pulse **Publish release**."
+            echo "Abra la página **Releases** del repositorio, entre al borrador «FácilTrazo Escritorio 1.0.6» y pulse **Publish release**."
           } >> "$GITHUB_STEP_SUMMARY"
