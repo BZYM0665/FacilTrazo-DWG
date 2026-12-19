@@ -612,7 +612,8 @@ body.resizing-v{cursor:row-resize;user-select:none}
     </div>
     <div class="modal-field">
       <label>Ancho de columna <span class="unit-badge" id="table-unit-badge-w">mm</span></label>
-      <input type="number" id="table-colwidth" min="1" step="1" value="30">
+      <input type="text" id="table-colwidth" value="30" title="Un valor para todas, o uno por columna separado por ; (ej: 20; 60; 25)">
+      <div class="hint">Un ancho para todas, o uno por columna separado por punto y coma (ej: 20; 60; 25).</div>
     </div>
     <div class="modal-field">
       <label>Alto de fila <span class="unit-badge" id="table-unit-badge-h">mm</span></label>
@@ -621,7 +622,7 @@ body.resizing-v{cursor:row-resize;user-select:none}
     <div class="modal-field">
       <label>Tamaño de letra <span class="unit-badge" id="table-unit-badge-f">mm</span></label>
       <input type="number" id="table-fontsize" min="0.5" step="0.1" value="3">
-      <div class="hint">Todas las filas y columnas quedan del mismo tamaño. Después de crearla, doble clic en cualquier celda para escribirle texto.</div>
+      <div class="hint">Después de crearla, doble clic en cualquier celda para escribirle texto; ahí también se cambia el ancho de cada columna o se ajusta al contenido.</div>
     </div>
     <div class="modal-buttons">
       <button class="modal-btn" id="table-create-cancel">Cancelar</button>
@@ -5328,19 +5329,22 @@ function acceptTableCreate(){
   const{point,context}=tableCreateContext;
   const rows=parseInt(document.getElementById('table-rows').value);
   const cols=parseInt(document.getElementById('table-cols').value);
-  const colWidthUser=parseFloat(document.getElementById('table-colwidth').value);
+  // rev39 (N°10): uno o varios anchos ("20; 60; 25"); si faltan, se repite el último
+  const cwList=String(document.getElementById('table-colwidth').value).split(';').map(v=>v.trim()).filter(Boolean).map(v=>typeof parseUserNumber==='function'?parseUserNumber(v):parseFloat(v.replace(',','.')));
+  const colWidthUser=cwList.length?cwList[0]:NaN;
   const rowHeightUser=parseFloat(document.getElementById('table-rowheight').value);
   const fontSizeUser=parseFloat(document.getElementById('table-fontsize').value);
   if(!Number.isFinite(rows)||rows<1||!Number.isFinite(cols)||cols<1){setMsg('Filas/columnas inválidas');return}
   if(rows*cols>1000){setMsg('Demasiadas celdas (máximo 1000 en total). Reduzca filas o columnas.');return}
-  if(isNaN(colWidthUser)||colWidthUser<=0||isNaN(rowHeightUser)||rowHeightUser<=0){setMsg('Tamaño de celda inválido');return}
+  if(isNaN(colWidthUser)||colWidthUser<=0||cwList.some(v=>!(v>0))||isNaN(rowHeightUser)||rowHeightUser<=0){setMsg('Tamaño de celda inválido');return}
+  if(cwList.length>cols){setMsg('Hay más anchos ('+cwList.length+') que columnas ('+cols+')');return}
   if(isNaN(fontSizeUser)||fontSizeUser<=0){setMsg('Tamaño de letra inválido');return}
   const cells=[];
   for(let r=0;r<rows;r++)cells.push(new Array(cols).fill(''));
   const colWidthBase=toBaseUnit(colWidthUser);
   const entity={
     ...baseProps(context.d),type:'table',pos:{...point},
-    rows,cols,colWidths:new Array(cols).fill(colWidthBase),rowHeight:toBaseUnit(rowHeightUser),
+    rows,cols,colWidths:Array.from({length:cols},(_,i)=>toBaseUnit(cwList[Math.min(i,cwList.length-1)])),rowHeight:toBaseUnit(rowHeightUser),
     fontSize:toBaseUnit(fontSizeUser),cells
   };
   executeCommand(context.d,new AddEntityCommand(context.d,entity));
@@ -5444,6 +5448,16 @@ document.getElementById('cell-edit-modal').onclick=e=>{if(e.target.id==='cell-ed
 
 // ========== EDITAR TODA LA TABLA A LA VEZ (desde el panel de propiedades) ==========
 let tableEditContext=null;
+// rev39 (N°10): ancho de cada columna ajustado a su texto más largo (con un margen a cada lado)
+function tableAutoWidths(e,cellsOverride){
+  const cells=cellsOverride||e.cells||[];const fs=e.fontSize||3;const out=[];
+  const meas=str=>{try{return measureTextUnit(str,{font:'Arial'})*fs}catch(err){return String(str).length*fs*0.6}};
+  for(let c=0;c<e.cols;c++){
+    let m=0;for(let r=0;r<e.rows;r++){const t=String((cells[r]&&cells[r][c])||'');for(const ln of t.split('\n'))m=Math.max(m,meas(ln))}
+    out.push(Math.max(fs*2,Math.ceil((m+fs*1.4)*10)/10));
+  }
+  return out;
+}
 function openTableEditModal(tableEntity,context){
   tableEditContext={tableEntity,context};
   const grid=document.getElementById('table-edit-grid');
@@ -5469,8 +5483,14 @@ function openTableEditModal(tableEntity,context){
   widthsLabel.className='hint';
   widthsLabel.style.marginBottom='4px';
   widthsLabel.textContent=`↑ Ancho de cada columna (${unit})`;
-  grid.appendChild(widthsLabel);
   grid.appendChild(widthsRow);
+  grid.appendChild(widthsLabel);
+  {const fit=document.createElement('button');fit.className='modal-btn';fit.type='button';fit.textContent='↔ Ajustar anchos al contenido';fit.style.cssText='margin:0 0 8px;font-size:11px;padding:4px 8px';
+   fit.title='Cada columna toma el ancho de su texto más largo';
+   fit.onclick=()=>{const cells=[];for(let r=0;r<tableEntity.rows;r++)cells.push(new Array(tableEntity.cols).fill(''));
+     grid.querySelectorAll('.table-edit-cell').forEach(i=>{cells[+i.dataset.row][+i.dataset.col]=i.value});
+     const ws=tableAutoWidths(tableEntity,cells);grid.querySelectorAll('.table-edit-width').forEach(i=>{i.value=fromBaseUnit(ws[+i.dataset.col]).toFixed(2)});setMsg('Anchos ajustados al texto de cada columna · Guardar tabla para aplicar')};
+   grid.appendChild(fit)}
 
   for(let r=0;r<tableEntity.rows;r++){
     const rowDiv=document.createElement('div');
@@ -18989,6 +19009,7 @@ function ser(d,e,detail){
       if(e.obl)o.isometrica_eje_grados=r3(((Math.atan2(e.obl.y,e.obl.x)/DEG)%180+180)%180);
       if(e.isoPrefix)o.isometrica_circulo=e.isoPrefix==='R'?'radio':'diametro';
       break}
+    case'table':{o.pos=P(e.pos);o.filas=e.rows;o.columnas=e.cols;o.anchos_columnas=tableColWidths(e).map(r3);o.alto_fila=r3(e.rowHeight);o.altura_letra=r3(e.fontSize);o.celdas=(e.cells||[]).map(r=>r.map(v=>String(v||'')));break}
     case'hatch':{o.vertices=e.points.length;if(e.pattern)o.patron=e.pattern;o.angulo_grados=r3((e.angle||0)/DEG);o.espaciado=r3(e.spacing||0);if(e.holes&&e.holes.length)o.huecos=e.holes.length;try{o.area=r3(polyArea([...e.points,e.points[0]])-(e.holes||[]).reduce((t,h)=>t+polyArea([...h,h[0]]),0))}catch(err){}const b=bboxOf([e]);if(b)o.caja=b;break}
     default:{const b=bboxOf([e]);if(b)o.caja=b}
   }
@@ -19585,6 +19606,20 @@ function propsFor(d,e,p,w){
       if(p.angulo_grados!==undefined)np.angle=num(p.angulo_grados,w+'.angulo_grados')*DEG;
       if(p.espaciado!==undefined)np.spacing=num(p.espaciado,w+'.espaciado',{pos:true});
       break;
+    case'table':{
+      // rev39 (N°10): anchos por columna, ajuste al contenido, celdas, alto de fila y letra
+      let cells=null;
+      if(p.celdas!==undefined){if(!Array.isArray(p.celdas))throw new IaError(w+'.celdas: lista de filas, cada una lista de textos');cells=[];for(let r=0;r<e.rows;r++){cells.push([]);for(let c=0;c<e.cols;c++){const v=p.celdas[r]&&p.celdas[r][c];cells[r].push(v===undefined||v===null?String((e.cells&&e.cells[r]&&e.cells[r][c])||''):String(v))}}np.cells=cells}
+      if(p.celda!==undefined){const q=Array.isArray(p.celda)?p.celda:[p.celda];cells=cells||(e.cells||[]).map(r=>r.slice());for(const z of q){const r=Math.floor(+z.fila)-1,c=Math.floor(+z.columna)-1;if(!(r>=0&&r<e.rows&&c>=0&&c<e.cols))throw new IaError(w+'.celda: fila 1 a '+e.rows+' y columna 1 a '+e.cols);while(cells.length<e.rows)cells.push(new Array(e.cols).fill(''));cells[r][c]=String(z.texto===undefined?'':z.texto)}np.cells=cells}
+      if(p.alto_fila!==undefined)np.rowHeight=num(p.alto_fila,w+'.alto_fila',{pos:true});
+      if(p.altura_letra!==undefined)np.fontSize=num(p.altura_letra,w+'.altura_letra',{pos:true});
+      if(p.anchos_columnas!==undefined){
+        const a=Array.isArray(p.anchos_columnas)?p.anchos_columnas:[p.anchos_columnas];
+        if(!a.length||a.length>e.cols)throw new IaError(w+'.anchos_columnas: entre 1 y '+e.cols+' valores (si faltan, se repite el último)');
+        const v=a.map((x,i)=>num(x,w+'.anchos_columnas['+i+']',{pos:true}));np.colWidths=Array.from({length:e.cols},(_,i)=>v[Math.min(i,v.length-1)]);
+      }
+      if(p.ajustar_anchos===true){const tmp={...e,fontSize:np.fontSize||e.fontSize};np.colWidths=tableAutoWidths(tmp,np.cells||e.cells)}
+      break}
     case'dimension':
       if(['radial','radiusline','diameter'].includes(e.dimType)){roundDimProps(e,p,np,w)}
       else{if(p.p1!==undefined)np.p1=pt(p.p1,w+'.p1');if(p.p2!==undefined)np.p2=pt(p.p2,w+'.p2');if(p.posicion!==undefined)np.p3=pt(p.posicion,w+'.posicion')}
@@ -20357,7 +20392,7 @@ const H_USO={
   revcloud:'Dos esquinas. Contorno libre: primer paso con "shift":true, más puntos y {"enter":true}.',
   leader:'{"punto":punta de la flecha}, {"punto":donde va el texto} (se abre el cuadro; con "shift":true en el 2º agrega un quiebre y sigue) → {"dialogo":{"campos":{"ldr-text":"…","ldr-h":altura,"ldr-a":flecha},"pulsar":["aceptar"]}}.',
   text:'{"punto"} → {"dialogo":{"campos":{"text-content":"…","text-height":h,"text-justify":"left|base"},"pulsar":["aceptar"]}}. text-justify: left|base, center|base, right|base, center|tmiddle, left|tmiddle o right|tmiddle (también vale solo left, center o right = sobre la línea base). text-iso: none (normal), superior, izquierda o derecha = el texto toma el giro y la inclinación de esa cara isométrica (también "cara" en ft_dibujar y en ft_modificar propiedades, y "oblicuo_grados" para una inclinación propia).',
-  table:'{"punto"} → {"dialogo":{"campos":{"table-rows":n,"table-cols":n,"table-colwidth":mm,"table-rowheight":mm,"table-fontsize":mm},"pulsar":["aceptar"]}}. Para llenar celdas use la herramienta "editar".',
+  table:'{"punto"} → {"dialogo":{"campos":{"table-rows":n,"table-cols":n,"table-colwidth":"mm o lista por columna 20; 60; 25","table-rowheight":mm,"table-fontsize":mm},"pulsar":["aceptar"]}}. Para llenar celdas use la herramienta "editar", o mejor ft_modificar propiedades con celdas (lista de filas), celda {fila, columna, texto}, anchos_columnas [mm,…] y ajustar_anchos: true (cada columna al ancho de su texto).',
   hatch:'{"clic"} DENTRO de la zona cerrada (o "seleccion" de figuras cerradas) → {"dialogo":{"campos":{"hatch-angle":grados,"hatch-spacing":mm},"pulsar":["lines","aceptar"]}}. Opción gap. Varias zonas: clic con "shift":true y {"enter":true}.',
   offset:'{"opcion":"distance","valor":d}, {"clic":sobre la figura}, {"clic":hacia qué lado}. Opciones through, erase.',
   fillet:'{"opcion":"radius","valor":r}, {"clic":línea 1 en la parte que se conserva}, {"clic":línea 2}. Opciones trim, poly.',
