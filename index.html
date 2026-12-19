@@ -14025,8 +14025,10 @@ function leaderLayout(e){
   const P=leaderPts(e);if(P.length<2)return null;
   const h=e.height||dimSettings.textHeight,asz=e.asz||dimSettings.arrowSize,gap=h*ISO.gap;
   const last=P[P.length-1],prev=P[P.length-2];
-  const right=last.x>=prev.x;const sg=right?1:-1;
-  const horiz=Math.abs(last.y-prev.y)<1e-9*Math.max(1,Math.abs(last.x-prev.x));
+  // rev39 (N°11): lado del texto elegido (e.textSide 'left'/'right'); sin elegir, según el último tramo
+  const natural=last.x>=prev.x;
+  const right=e.textSide==='left'?false:e.textSide==='right'?true:natural;const sg=right?1:-1;
+  const horiz=right===natural&&Math.abs(last.y-prev.y)<1e-9*Math.max(1,Math.abs(last.x-prev.x));
   const hookEnd=horiz?last:_V(last.x+sg*asz,last.y);
   const lines=String(e.text||'').split('\n');
   const lsp=h*ISO.lineSp;
@@ -14143,6 +14145,7 @@ typeLabel=function(t){return t==='leader'?'Directriz':_typeLabelLdr(t)};
       <div><label>Tamaño de flecha</label><input type="text" id="ldr-a" style="width:90px"></div>
       <label style="display:flex;align-items:center;gap:6px;font-size:12px;color:#c7ced3;margin-bottom:6px"><input type="checkbox" id="ldr-arrow" checked> Con flecha</label>
     </div>
+    <div class="modal-field"><label>Lado del texto</label><select id="ldr-side"><option value="">Automático (según el último tramo)</option><option value="left">Izquierda</option><option value="right">Derecha</option></select></div>
     <div class="hint">Sugerencia: igual que las cotas (en la hoja, 2 mm). Ctrl+Enter acepta.</div>
     <div class="modal-buttons"><button class="modal-btn" id="ldr-cancel">Cancelar</button><button class="modal-btn primary" id="ldr-ok">Crear directriz</button></div>
   </div></div>`;
@@ -14168,6 +14171,7 @@ function openLeaderModal(pending){
   document.getElementById('ldr-h').value=String(+fromBaseUnit(h).toFixed(4));
   document.getElementById('ldr-a').value=String(+fromBaseUnit(a).toFixed(4));
   document.getElementById('ldr-arrow').checked=e?e.arrow!==false:true;
+  document.getElementById('ldr-side').value=e?(e.textSide||''):(window._ldrLastSide||'');
   document.getElementById('leader-modal').classList.add('visible');
   setTimeout(()=>{const t=document.getElementById('ldr-text');t.focus();t.select()},30);
 }
@@ -14180,13 +14184,15 @@ function closeLeaderModal(ok){
   const num=id=>{const v=parseFloat(String(document.getElementById(id).value).replace(',','.'));return v>0?toBaseUnit(v):null};
   const h=num('ldr-h')||dimSettings.textHeight,a=num('ldr-a')||dimSettings.arrowSize;
   const arrow=document.getElementById('ldr-arrow').checked;
+  const side=document.getElementById('ldr-side').value||undefined;
   if(p.edit){
-    const e=p.edit;const before=[cloneEnt(e)];const af=cloneEnt(e);af.text=text;af.height=h;af.asz=a;af.arrow=arrow;
+    const e=p.edit;const before=[cloneEnt(e)];const af=cloneEnt(e);af.text=text;af.height=h;af.asz=a;af.arrow=arrow;if(side)af.textSide=side;else delete af.textSide;
     executeCommand(app.d,new GenericEditCommand(app.d,before,[af]));onChange();setMsg('Directriz modificada');
     return;
   }
-  window._ldrLastText=text;window._ldrLastH=h;window._ldrLastA=a;
+  window._ldrLastText=text;window._ldrLastH=h;window._ldrLastA=a;window._ldrLastSide=side||'';
   const e={...baseProps(app.d),type:'leader',p1:{...p.points[0]},verts:p.points.slice(1).map(q=>({...q})),text,height:h,asz:a,arrow};
+  if(side)e.textSide=side;
   e.id=newId();
   executeCommand(app.d,new AddEntityCommand(app.d,e));onChange();
   setMsg('Directriz creada · '+(app.tool&&app.tool.getPrompt?app.tool.getPrompt():''));
@@ -18988,7 +18994,7 @@ function ser(d,e,detail){
     case'circle':o.centro=P(e.center);o.radio=r3(e.radius);break;
     case'arc':o.centro=P(e.center);o.radio=r3(e.radius);o.inicio_grados=r3(e.startAngle/DEG);o.fin_grados=r3(e.endAngle/DEG);o.largo=r3(e.radius*arcSweep(e));break;
     case'ellipse':serEllipse(o,e);break;
-    case'leader':o.punta=P(e.p1);o.vertices=(e.verts||[]).map(P);o.texto=e.text||'';if(e.height)o.altura=r3(e.height);if(e.asz)o.flecha=r3(e.asz);break;   // rev38
+    case'leader':o.punta=P(e.p1);o.vertices=(e.verts||[]).map(P);o.texto=e.text||'';if(e.height)o.altura=r3(e.height);if(e.asz)o.flecha=r3(e.asz);o.texto_lado=e.textSide==='left'?'izquierda':e.textSide==='right'?'derecha':'auto';break;   // rev38 · rev39 texto_lado
     case'viewport':o.x=r3(e.x);o.y=r3(e.y);o.ancho=r3(e.w);o.alto=r3(e.h);o.escala=scaleLabel(e.scale);o.centro_modelo=P(e.center);break;
     case'text':o.pos=P(e.pos);o.texto=e.text;o.altura=r3(e.height);if(e.angle)o.angulo_grados=r3(e.angle/DEG);if(e.font)o.fuente=e.font;if(e.halign)o.alineacion=e.halign;if(textOblique(e)){o.oblicuo_grados=r3(textOblique(e));const f=isoFaceOfText(e);if(f)o.cara=f}break;
     case'dimension':{
@@ -19577,6 +19583,7 @@ function propsFor(d,e,p,w){
       if(p.flecha!==undefined)np.asz=num(p.flecha,w+'.flecha',{pos:true});
       if(p.punta!==undefined)np.p1=pt(p.punta,w+'.punta');
       if(p.vertices!==undefined){if(!Array.isArray(p.vertices)||!p.vertices.length)throw new IaError(w+'.vertices: lista de 1 punto o más');np.verts=p.vertices.map((q,k)=>pt(q,w+'.vertices['+k+']'))}
+      if(p.texto_lado!==undefined){const k=p.texto_lado===null?'auto':String(p.texto_lado).toLowerCase();const m={auto:undefined,automatico:undefined,'automático':undefined,izquierda:'left',left:'left',derecha:'right',right:'right'};if(!(k in m))throw new IaError(w+'.texto_lado (directriz): izquierda, derecha o auto');np.textSide=m[k]}   // rev39 (N°11)
       break}
     case'viewport':
       if(p.escala!==undefined){const k=parseScale(p.escala,w+'.escala');if(k===null)throw new IaError(w+'.escala: indique una escala como "1:10"');np.scale=k}
@@ -20390,7 +20397,7 @@ const H_USO={
   polygon:'{"opcion":"sides","valor":n}; opciones inscribed, circumscribed o edge (por un lado, 2 puntos); luego centro y punto (o {"valor":radio}).',
   refline:'{"punto":origen} → {"dialogo":{"pulsar":["45"]}} (0, 45, 90, 135, 180, 225, 270 o 315). Otro ángulo: {"dialogo":{"pulsar":["angle-free"]}} y {"dialogo":{"campos":{"custom-angle":30},"pulsar":["aceptar"]}}.',
   revcloud:'Dos esquinas. Contorno libre: primer paso con "shift":true, más puntos y {"enter":true}.',
-  leader:'{"punto":punta de la flecha}, {"punto":donde va el texto} (se abre el cuadro; con "shift":true en el 2º agrega un quiebre y sigue) → {"dialogo":{"campos":{"ldr-text":"…","ldr-h":altura,"ldr-a":flecha},"pulsar":["aceptar"]}}.',
+  leader:'{"punto":punta de la flecha}, {"punto":donde va el texto} (se abre el cuadro; con "shift":true en el 2º agrega un quiebre y sigue) → {"dialogo":{"campos":{"ldr-text":"…","ldr-h":altura,"ldr-a":flecha,"ldr-side":"left|right|" (lado del texto; vacío = automático)},"pulsar":["aceptar"]}}.',
   text:'{"punto"} → {"dialogo":{"campos":{"text-content":"…","text-height":h,"text-justify":"left|base"},"pulsar":["aceptar"]}}. text-justify: left|base, center|base, right|base, center|tmiddle, left|tmiddle o right|tmiddle (también vale solo left, center o right = sobre la línea base). text-iso: none (normal), superior, izquierda o derecha = el texto toma el giro y la inclinación de esa cara isométrica (también "cara" en ft_dibujar y en ft_modificar propiedades, y "oblicuo_grados" para una inclinación propia).',
   table:'{"punto"} → {"dialogo":{"campos":{"table-rows":n,"table-cols":n,"table-colwidth":"mm o lista por columna 20; 60; 25","table-rowheight":mm,"table-fontsize":mm},"pulsar":["aceptar"]}}. Para llenar celdas use la herramienta "editar", o mejor ft_modificar propiedades con celdas (lista de filas), celda {fila, columna, texto}, anchos_columnas [mm,…] y ajustar_anchos: true (cada columna al ancho de su texto).',
   hatch:'{"clic"} DENTRO de la zona cerrada (o "seleccion" de figuras cerradas) → {"dialogo":{"campos":{"hatch-angle":grados,"hatch-spacing":mm},"pulsar":["lines","aceptar"]}}. Opción gap. Varias zonas: clic con "shift":true y {"enter":true}.',
