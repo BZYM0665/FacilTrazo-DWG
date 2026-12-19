@@ -19098,6 +19098,7 @@ OPS.estado=async()=>{
     vista:{escala_px_por_mm:r3(view.scale)},
     historial:{deshacer:d.history.length,rehacer:d.future.length},
     ...(renum?{ids_renumerados:renum,aviso_ids:renum+' figura(s) tenían el número repetido y se renumeraron: vuelva a leer antes de usar números de figura'}:{}),
+    ...(()=>{try{const g=window.__ftIaDiag?window.__ftIaDiag():null;const o={};if(g&&g.llamadas_lentas.length)o.llamadas_lentas=g.llamadas_lentas;if(g&&g.pausas_del_programa.length)o.pausas_del_programa=g.pausas_del_programa;return o}catch(e){return{}}})(),   // rev39 (N°15)
     convenciones:'mm · Y hacia arriba · ángulos en grados antihorario · capas por nombre'
   };
 };
@@ -20798,9 +20799,21 @@ function iaEsLectura(op,a){
 }
 function iaPestanaNombre(d){try{const t=(window.__ftDocs?window.__ftDocs():[]).find(x=>x.d===d);return t?String(t.name):null}catch(e){return null}}
 function iaEspacio(){const L=curLayout();return L?'hoja "'+L.name+'"':'modelo'}
+// rev39 (N°15): registro de llamadas lentas y de pausas del programa, y respuesta antes de que el
+// conector se rinda (60 s): a los 50 s se contesta "sigue trabajando" en vez de dejar la llamada perdida.
+const IA_LENTA_MS=5000,IA_LIMITE_MS=50000,IA_LOG_KEY='faciltrazo_ia_lentas_v1';
+const iaLentas=(()=>{try{const v=JSON.parse(localStorage.getItem(IA_LOG_KEY)||'[]');return Array.isArray(v)?v.slice(-30):[]}catch(e){return[]}})();
+const iaPausas=[];
+const iaMemMb=()=>{try{return performance.memory?Math.round(performance.memory.usedJSHeapSize/1048576):undefined}catch(e){return undefined}};
+function iaRegistrar(x){iaLentas.push(x);while(iaLentas.length>30)iaLentas.shift();try{localStorage.setItem(IA_LOG_KEY,JSON.stringify(iaLentas))}catch(e){}}
+(function(){let last=performance.now();setInterval(()=>{const n=performance.now(),gap=n-last-1000;last=n;
+  if(gap>5000){iaPausas.push({hora:new Date().toISOString(),segundos:Math.round(gap/100)/10,ventana_oculta:document.hidden,pestanas:(window.ftDocs&&window.ftDocs.tabs?window.ftDocs.tabs.length:undefined),memoria_mb:iaMemMb()});while(iaPausas.length>10)iaPausas.shift()}},1000)})();
+window.__ftIaDiag=()=>({llamadas_lentas:iaLentas.slice(-10),pausas_del_programa:iaPausas.slice()});
+let iaEnCurso=0;
 async function handle(sock,m){
   flash();
-  let out;
+  const t0=performance.now(),oculta0=document.hidden,ocupado0=iaEnCurso;iaEnCurso++;
+  let out,limiteT=null,vencido=false;
   try{
     const fn=OPS[m.op];
     if(!fn)throw new IaError('Operación desconocida: '+m.op);
@@ -20821,7 +20834,9 @@ async function handle(sock,m){
       }
     }
     guardiaEspacio(m.op,a);
-    let r=await fn(a);
+    const tarea=fn(a);tarea.catch(()=>{});   // si vence el límite, su error posterior no queda suelto
+    let r=await Promise.race([tarea,new Promise((_,rej)=>{limiteT=setTimeout(()=>{vencido=true;rej(new IaError('FácilTrazo lleva '+Math.round(IA_LIMITE_MS/1000)+' s con "'+m.op+'" y sigue trabajando'+(document.hidden?' (la ventana del programa está en segundo plano: el navegador la frena; pida al usuario que la traiga al frente)':'')+'. NO repitas la orden: espera unos segundos y revisa con ft_estado (revision) si se hizo.'))},IA_LIMITE_MS)})]);
+    clearTimeout(limiteT);
     if(m.op==='abrir'||m.op==='nuevo'||(m.op==='pestanas'&&String(a.accion||'listar').toLowerCase()!=='listar'))iaPins.set(sock,app.d);
     if(r&&typeof r==='object'&&!Array.isArray(r)&&m.op!=='ping'&&m.op!=='exportar'){
       r={...r};
@@ -20833,6 +20848,10 @@ async function handle(sock,m){
   }catch(e){
     out={t:'res',id:m.id,ok:false,error:String(e&&e.message||e),extra:e&&e.extra};
     if(!(e instanceof IaError))console.error('[IA]',e);
+  }finally{
+    clearTimeout(limiteT);iaEnCurso--;
+    const ms=Math.round(performance.now()-t0);
+    if(ms>=IA_LENTA_MS||vencido)iaRegistrar({hora:new Date().toISOString(),op:m.op,segundos:Math.round(ms/100)/10,ok:!!(out&&out.ok),limite_vencido:vencido||undefined,ventana_oculta:(oculta0||document.hidden)||undefined,otras_en_curso:ocupado0||undefined,memoria_mb:iaMemMb()});
   }
   try{sock.send(JSON.stringify(out))}catch(e){console.error('[IA] no se pudo responder',e)}
 }
