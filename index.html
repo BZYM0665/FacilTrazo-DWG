@@ -4500,8 +4500,10 @@ function renderPropsPanel(){
       if(geom&&geom.value!==undefined){
         h+=`<div class="props-section"><div class="props-section-title">Geometría</div>
           <div class="props">
-            <div><label>Valor:</label><span style="color:#00d0ff;font-weight:bold">${geom.text}</span></div>
+            <div><label>Valor:</label><span style="color:#00d0ff;font-weight:bold">${escapeHtml(String(geom.text))}</span></div>
+            <div><label>Texto propio:</label><input type="text" id="prop-dim-text" placeholder="automático · <> = la medida" value="${escapeHtml(sel.textOverride||'')}"></div>
           </div>
+          <div class="hint" style="margin-top:4px">Ej.: «&lt;&gt; mm», «2x &lt;&gt;» o un texto libre. Vacío = la medida automática.</div>
           <div class="hint" style="margin-top:6px">La altura de texto, el tamaño de flecha y el color se ajustan desde el ícono de Cota (arriba) › Ajustes: con cotas seleccionadas cambian solo esas; sin selección, todas.</div>
         </div>`;
       }
@@ -4852,6 +4854,10 @@ function renderPropsPanel(){
           onChange();
         }
       };
+    }
+    if(sel.type==='dimension'){
+      const dt=document.getElementById('prop-dim-text');
+      if(dt)dt.onchange=e=>{const v=e.target.value;executeCommand(app.d,new ModifyEntityCommand(app.d,sel.id,{textOverride:v.trim()?v:undefined}));onChange();setMsg(v.trim()?'Cota con texto propio':'Cota con la medida automática')};
     }
     if(sel.type==='text'){
       document.getElementById('prop-edit-text-btn')?.addEventListener('click',()=>{
@@ -11182,6 +11188,24 @@ function fmtDimText(t){
   s=s.replace(/^⌀ /,'⌀').replace(/^R (?=\d)/,'R');
   return s;
 }
+// rev39 (N°7): separadores. decimalSep ',' o '.'; thousandsSep '' (ninguno), '.' o ' '.
+if(dimSettings.decimalSep===undefined)dimSettings.decimalSep=',';
+if(dimSettings.thousandsSep===undefined)dimSettings.thousandsSep='';
+function dimNumFmt(s){
+  const ds=dimSettings.decimalSep===','?',':'.',ts=dimSettings.thousandsSep||'';
+  if(ds==='.'&&!ts)return s;
+  return String(s).replace(/\d+(?:\.\d+)?/g,m=>{
+    let[a,b]=m.split('.');
+    if(ts&&a.length>3)a=a.replace(/\B(?=(\d{3})+(?!\d))/g,ts);
+    return b!==undefined?a+ds+b:a;
+  });
+}
+function dimFinalText(e,auto){
+  const a=dimNumFmt(auto);
+  const o=e&&typeof e.textOverride==='string'?e.textOverride:'';
+  if(!o)return a;
+  return o.includes('<>')?o.split('<>').join(a):o;
+}
 // Diámetro con el texto donde el usuario lo pone (p2): dentro del círculo va sobre la línea;
 // afuera, la línea de cota se prolonga con un tramo horizontal bajo el texto (como AutoCAD).
 function diameterGeomWithText(e,g){
@@ -11225,6 +11249,9 @@ deserializeDocument=function(j){
   let ds=null;try{ds=m?JSON.parse(m[0].replace(/^"dimSettings"\s*:\s*/,'')):null}catch(e){}
   if(ds&&ds.showUnit!==undefined){dimSettings.showUnit=!!ds.showUnit;dimSettings.trimZeros=ds.trimZeros!==false}
   else{dimSettings.showUnit=true;dimSettings.trimZeros=false}
+  // rev39: los dibujos guardados antes conservan el punto decimal
+  dimSettings.decimalSep=ds&&ds.decimalSep===','?',':'.';
+  dimSettings.thousandsSep=ds&&(ds.thousandsSep==='.'||ds.thousandsSep===' ')?ds.thousandsSep:'';
   return d;
 };
 // Casillas en el menú de cotas (el menú se arma de nuevo cada vez: se agregan al abrirlo)
@@ -11239,13 +11266,20 @@ toggleDimMenu=function(){
     box.style.cssText='display:flex;flex-direction:column;gap:4px;font-size:12px';
     box.innerHTML='<label style="display:flex;align-items:center;gap:6px"><input type="checkbox" id="dim-show-unit"> Mostrar la unidad en el texto (ej: 2000 mm)</label>'+
       '<label style="display:flex;align-items:center;gap:6px"><input type="checkbox" id="dim-trim-zeros"> Quitar ceros decimales (2000.00 → 2000)</label>'+
-      '<label style="display:flex;align-items:center;gap:6px"><input type="checkbox" id="dim-bylayer"> Color de las cotas según su capa (ByLayer)</label>';
+      '<label style="display:flex;align-items:center;gap:6px"><input type="checkbox" id="dim-bylayer"> Color de las cotas según su capa (ByLayer)</label>'+
+      '<label style="display:flex;align-items:center;gap:6px">Separador decimal <select id="dim-dec-sep"><option value=",">coma (5912,5)</option><option value=".">punto (5912.5)</option></select></label>'+
+      '<label style="display:flex;align-items:center;gap:6px">Separador de miles <select id="dim-th-sep"><option value="">ninguno (5912)</option><option value=".">punto (5.912)</option><option value=" ">espacio (5 912)</option></select></label>';
     apply.parentElement.insertBefore(box,apply);
     const su=box.querySelector('#dim-show-unit'),tz=box.querySelector('#dim-trim-zeros');
     su.onchange=()=>{dimSettings.showUnit=su.checked;onChange();setMsg(su.checked?'Las cotas muestran la unidad':'Las cotas sin unidad, como en un plano')};
     const bl=box.querySelector('#dim-bylayer');bl.onchange=()=>{dimSettings.colorByLayer=bl.checked;onChange();setMsg(bl.checked?'Las cotas toman el color de su capa':'Las cotas usan el color elegido en este menú')};
     tz.onchange=()=>{dimSettings.trimZeros=tz.checked;onChange();setMsg(tz.checked?'Cotas sin ceros decimales sobrantes':'Cotas con todos los decimales de la precisión')};
+    const dsS=box.querySelector('#dim-dec-sep'),tsS=box.querySelector('#dim-th-sep');
+    dsS.onchange=()=>{dimSettings.decimalSep=dsS.value;if(dsS.value==='.'&&dimSettings.thousandsSep==='.'){dimSettings.thousandsSep='';tsS.value=''}onChange();setMsg('Cotas con '+(dsS.value===','?'coma':'punto')+' decimal (todas las del dibujo)')};
+    tsS.onchange=()=>{if(tsS.value==='.'&&dimSettings.decimalSep==='.'){setMsg('Con punto decimal, el separador de miles no puede ser punto');tsS.value=dimSettings.thousandsSep||'';return}dimSettings.thousandsSep=tsS.value;onChange();setMsg(tsS.value?'Cotas con separador de miles':'Cotas sin separador de miles')};
   }
+  box.querySelector('#dim-dec-sep').value=dimSettings.decimalSep===','?',':'.';
+  box.querySelector('#dim-th-sep').value=dimSettings.thousandsSep||'';
   box.querySelector('#dim-show-unit').checked=!!dimSettings.showUnit;
   box.querySelector('#dim-trim-zeros').checked=!!dimSettings.trimZeros;
   box.querySelector('#dim-bylayer').checked=dimSettings.colorByLayer!==false;
@@ -18923,6 +18957,7 @@ function ser(d,e,detail){
       }catch(err){}
       if(e.textAt)o.texto_posicion_fija=true;if(e.textSide)o.texto_lado=e.textSide==='start'?'inicio':'fin';
       if(e.arrowMode==='out')o.flechas='afuera';if(typeof e.exo==='number')o.separacion_linea_auxiliar=r3(e.exo);
+      if(e.textOverride)o.texto_propio=e.textOverride;
       if(e.obl)o.isometrica_eje_grados=r3(((Math.atan2(e.obl.y,e.obl.x)/DEG)%180+180)%180);
       if(e.isoPrefix)o.isometrica_circulo=e.isoPrefix==='R'?'radio':'diametro';
       break}
@@ -19369,6 +19404,7 @@ function makeEntity(d,s,i,ctx){
       const lado=dimSide(s.texto_lado,w+'.texto_lado');if(lado)e.textSide=lado;
       if(s.texto_linea_guia===false)e.textLeader=false;
       const fl=dimArrows(s.flechas,w+'.flechas');if(fl)e.arrowMode=fl;
+      {const tv=s.texto!==undefined?s.texto:s.texto_propio;if(tv!==undefined&&tv!==null&&tv!==''&&tv!=='auto')e.textOverride=String(tv)}   // rev39 (N°7)
       return e;
     }
     case'achurado':case'hatch':{
@@ -19528,6 +19564,8 @@ function propsFor(d,e,p,w){
       if(p.texto_lado!==undefined)np.textSide=dimSide(p.texto_lado,w+'.texto_lado');
       if(p.texto_linea_guia!==undefined)np.textLeader=p.texto_linea_guia===false?false:undefined;
       if(p.flechas!==undefined)np.arrowMode=dimArrows(p.flechas,w+'.flechas');
+      // rev39 (N°7): texto propio de la cota ("<>" = la medida; null, "" o "auto" = automático)
+      {const tv=p.texto!==undefined?p.texto:p.texto_propio;if(tv!==undefined)np.textOverride=(tv===null||tv===''||tv==='auto')?undefined:String(tv)}
       // rev38: separación entre la pieza y la línea auxiliar en ESTA cota (null o "auto" = la del dibujo / 0,25 × altura)
       if(p.separacion_linea_auxiliar!==undefined){const v=p.separacion_linea_auxiliar;if(v===null||v==='auto')np.exo=undefined;else{const n=num(v,w+'.separacion_linea_auxiliar');if(n<0)throw new IaError(w+'.separacion_linea_auxiliar no puede ser negativa');np.exo=n}}
       break;
@@ -19600,7 +19638,7 @@ async function modificarAqui(a){
   const d=docWrite(a);
   const acc=a.acciones;
   if(!Array.isArray(acc)||!acc.length)throw new IaError('Falta "acciones": lista de {accion: mover|copiar|rotar|escalar|espejo|borrar|capa|propiedades|unidad_cotas, ...}');
-  const cmds=[];const nuevos=[];const cuenta=[];const info={bloqueadas:0};let borradas=0,unidad=null,ltsModelo=null;
+  const cmds=[];const nuevos=[];const cuenta=[];const info={bloqueadas:0};let borradas=0,unidad=null,ltsModelo=null,sepDec=null,sepMil=null;
   acc.forEach((s,i)=>{
     const w='acciones['+i+']';const k=String(s.accion||'').toLowerCase();
     const sel=()=>{const es=selEnts(d,s,w,info);cuenta.push({accion:k,figuras:es.length});return es};
@@ -19630,7 +19668,16 @@ async function modificarAqui(a){
       case'borrar':{const es=sel();borradas+=es.length;cmds.push(new RemoveEntitiesCommand(d,es.map(e=>e.id)));break}
       case'capa':{const es=sel();const L=layerByName(d,s.capa);if(!L)throw new IaError('No existe la capa "'+s.capa+'" ('+w+')');if(L.locked)throw new IaError('La capa "'+L.name+'" está bloqueada');es.forEach(e=>cmds.push(new ModifyEntityCommand(d,e.id,{layerId:L.id})));break}
       case'propiedades':{const es=sel();es.forEach(e=>cmds.push(new ModifyEntityCommand(d,e.id,propsFor(d,e,s.valores||s,w))));break}
-      case'unidad_cotas':{unidad=s.mostrar===undefined?true:!!s.mostrar;break}
+      case'unidad_cotas':{
+        const v=s.valores||{};
+        const sd=v.separador_decimal!==undefined?v.separador_decimal:(v.coma_decimal!==undefined?(v.coma_decimal?',':'.'):undefined);
+        const sm=v.separador_miles;
+        if(sd!==undefined||sm!==undefined){
+          if(sd!==undefined){const x=String(sd).toLowerCase();if(!['.',',','coma','punto'].includes(x))throw new IaError(w+'.valores.separador_decimal: "coma" o "punto"');sepDec=(x===','||x==='coma')?',':'.'}
+          if(sm!==undefined){const x=sm===null?'':String(sm).toLowerCase();const mm={'':'','ninguno':'','.':'.','punto':'.',' ':' ','espacio':' '};if(!(x in mm))throw new IaError(w+'.valores.separador_miles: "ninguno", "punto" o "espacio"');sepMil=mm[x]}
+          if(s.mostrar!==undefined)unidad=!!s.mostrar;
+        }else unidad=s.mostrar===undefined?true:!!s.mostrar;
+        break}
       case'escala_tipo_linea':{const n=+String(s.valor).replace(',','.');if(!(n>0))throw new IaError(w+'.valor: escala de tipo de línea del MODELO, mayor que 0 (para una ventana de hoja use ft_hojas accion "ajustar_ventana")');ltsModelo=n;break}
       default:throw new IaError(w+'.accion desconocida ("'+(s.accion||'')+'"). Use: mover, copiar, rotar, escalar, espejo, borrar, capa, propiedades, unidad_cotas, escala_tipo_linea');
     }
@@ -19638,11 +19685,16 @@ async function modificarAqui(a){
   if(cmds.length)executeCommand(d,cmds.length>1?new FtBatch(cmds):cmds[0]);
   // La casilla "Mostrar la unidad en el texto" es un ajuste del dibujo: vale para todas sus cotas
   if(unidad!==null){dimSettings.showUnit=unidad;bump(d)}
+  if(sepDec!==null||sepMil!==null){
+    const nd=sepDec!==null?sepDec:dimSettings.decimalSep,nm=sepMil!==null?sepMil:(dimSettings.thousandsSep||'');
+    dimSettings.decimalSep=nd;dimSettings.thousandsSep=(nd==='.'&&nm==='.')?'':nm;bump(d);try{onChange()}catch(e){}
+  }
   if(ltsModelo!==null){if(inLayout()&&d._ms)d._ms.lts=ltsModelo;else unitsSettings.lineTypeScale=ltsModelo;bump(d);try{onChange()}catch(e){}}
   finish(d,acc.length+' modificación(es)');
   const out={...cur(d),acciones:acc.length,borradas,copias_ids:nuevos,por_accion:cuenta};
   if(info.bloqueadas)out.omitidas_por_capa_bloqueada=info.bloqueadas;
   if(unidad!==null)out.cotas_muestran_unidad=unidad;
+  if(sepDec!==null||sepMil!==null){out.separador_decimal=dimSettings.decimalSep===','?'coma':'punto';out.separador_miles={'':'ninguno','.':'punto',' ':'espacio'}[dimSettings.thousandsSep||'']}
   if(ltsModelo!==null)out.escala_tipo_linea_modelo=ltsModelo;
   return out;
 };
@@ -22534,6 +22586,21 @@ computeDimensionGeom=function(e){
   }
   return g;
 };
+// rev39 (N°7): separador decimal (coma, formato Chile) y de miles, y texto propio en cada cota
+// (como el "texto de cota" de AutoCAD: <> = la medida). Se aplica al final, sobre el texto ya armado.
+const _computeDimensionGeomN7=computeDimensionGeom;
+computeDimensionGeom=function(e){
+  const g=_computeDimensionGeomN7(e);
+  if(!g||g.text===undefined||g.text===null)return g;
+  const t=dimFinalText(e,String(g.text));
+  if(t!==g.text){
+    g.autoText=g.text;g.text=t;
+    if(g.dimLine&&g.extLines&&(e.dimType==='aligned'||e.dimType==='horizontal'||e.dimType==='vertical')&&!e.textAt&&!e.textSide&&!dimNumMoved(e)&&!(typeof isIsoDim==='function'&&isIsoDim(e))&&!e.rot){
+      const fit=adjustDimTextForFit(g.dimLine,t,g.textHeight,g.arrowSize);g.textPos=fit.textPos;g.leaderLine=fit.leaderLine;
+    }
+  }
+  return g;
+};
 
 // ---------- El cuadrito del número ----------
 function dimTextGrip(e){
@@ -23480,7 +23547,7 @@ function isoLeader(e,info,cur,kind,base){
   const side=knee.x>=C.x?1:-1;
   const land={x:knee.x+side*h*1.5,y:knee.y};
   const R=info?info.R:null;
-  const txt=R!=null?fmtDimText((kind==='R'?'R ':'⌀ ')+fmtLen(kind==='R'?R:2*R)):'';
+  const txt=R!=null?dimNumFmt(fmtDimText((kind==='R'?'R ':'⌀ ')+fmtLen(kind==='R'?R:2*R))):'';
   return{...(base||baseProps(app.d)),type:'leader',p1:tip,verts:[knee,land],text:txt,height:h,asz};
 }
 window.__ftIsoLeader=isoLeader;
