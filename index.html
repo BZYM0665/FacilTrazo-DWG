@@ -581,6 +581,16 @@ body.resizing-v{cursor:row-resize;user-select:none}
         <button class="pattern-btn" id="text-italic-btn"><i>K Cursiva</i></button>
       </div>
     </div>
+    <div class="modal-field">
+      <label>Cara isométrica (el texto toma el ángulo de la cara)</label>
+      <select id="text-iso">
+        <option value="keep">Mantener giro e inclinación actuales</option>
+        <option value="none">Normal (sin inclinación)</option>
+        <option value="superior">Cara superior (giro 30°, oblicuo −30°)</option>
+        <option value="izquierda">Cara izquierda (giro −30°, oblicuo −30°)</option>
+        <option value="derecha">Cara derecha (giro 30°, oblicuo 30°)</option>
+      </select>
+    </div>
     <div class="modal-buttons">
       <button class="modal-btn" id="text-cancel">Cancelar</button>
       <button class="modal-btn primary" id="text-accept">Agregar texto</button>
@@ -3228,6 +3238,16 @@ function buildFontString(e,scaledHeight){
   s+=scaledHeight.toFixed(1)+'px "'+(e.font||'Arial')+'", sans-serif';
   return s;
 }
+// rev39: texto inclinado (ángulo oblicuo, como AutoCAD: grados medidos desde la vertical, positivo
+// = se inclina a la derecha) y caras isométricas. Cada cara = giro + oblicuo, de modo que las letras
+// quedan paralelas a las aristas de la cara (cubo isométrico con ejes a 30°, 150° y 90°).
+const ISO_TEXT_FACES={superior:{rot:30,obl:-30},izquierda:{rot:-30,obl:-30},derecha:{rot:30,obl:30}};
+function textOblique(e){const o=+(e&&e.oblique)||0;return Math.abs(o)>1e-9?Math.max(-85,Math.min(85,o)):0}
+function isoFaceOfText(e){
+  const r=((((e.angle||0)*180/Math.PI)%360)+360)%360,o=textOblique(e);
+  for(const k in ISO_TEXT_FACES){const F=ISO_TEXT_FACES[k];const fr=((F.rot%360)+360)%360;if(Math.abs(r-fr)<0.01&&Math.abs(o-F.obl)<0.01)return k}
+  return null;
+}
 function drawTextEntity(ctx,e,col){
   if(!e.text)return;
   const p=worldToScreen(e.pos.x,e.pos.y);
@@ -4505,6 +4525,9 @@ function renderPropsPanel(){
         <div class="props">
           <div><label>Contenido:</label><span title="${escapeHtml(sel.text||'')}">${preview||'(vacío)'}</span></div>
           <div><label>Fuente:</label><span>${escapeHtml(sel.font||'Arial')}${sel.bold?' · Negrita':''}${sel.italic?' · Cursiva':''}</span></div>
+          <div><label>Giro:</label><input type="number" id="prop-text-rot" step="1" value="${+(((sel.angle||0)*180/Math.PI)).toFixed(2)}"></div>
+          <div><label>Inclinación (oblicuo):</label><input type="number" id="prop-text-obl" step="1" min="-85" max="85" value="${+textOblique(sel).toFixed(2)}"></div>
+          <div><label>Cara isométrica:</label><select id="prop-text-iso"><option value="">${isoFaceOfText(sel)?'—':'(ninguna)'}</option><option value="none">Normal</option><option value="superior">Superior</option><option value="izquierda">Izquierda</option><option value="derecha">Derecha</option></select></div>
         </div>
         <button class="line-create-btn" id="prop-edit-text-btn">✎ Editar texto</button>
         <div class="hint">También podés hacer doble clic sobre el texto en el lienzo</div>
@@ -4834,6 +4857,12 @@ function renderPropsPanel(){
       document.getElementById('prop-edit-text-btn')?.addEventListener('click',()=>{
         openTextModal(sel,null,{d:app.d,onChange,setMsg});
       });
+      // rev39: giro, inclinación (oblicuo) y cara isométrica del texto
+      const tr=document.getElementById('prop-text-rot'),to=document.getElementById('prop-text-obl'),ti=document.getElementById('prop-text-iso');
+      if(ti){const f=isoFaceOfText(sel);ti.value=f||''}
+      if(tr)tr.onchange=e=>{const v=parseUserNumber?parseUserNumber(e.target.value):parseFloat(e.target.value);if(isNaN(v)){setMsg('Giro inválido');return}executeCommand(app.d,new ModifyEntityCommand(app.d,sel.id,{angle:v*Math.PI/180}));onChange()};
+      if(to)to.onchange=e=>{const v=parseUserNumber?parseUserNumber(e.target.value):parseFloat(e.target.value);if(isNaN(v)||Math.abs(v)>85){setMsg('Inclinación inválida: entre −85° y 85°');return}executeCommand(app.d,new ModifyEntityCommand(app.d,sel.id,{oblique:v}));onChange()};
+      if(ti)ti.onchange=e=>{const v=e.target.value;if(!v)return;const F=ISO_TEXT_FACES[v];executeCommand(app.d,new ModifyEntityCommand(app.d,sel.id,F?{angle:F.rot*Math.PI/180,oblique:F.obl}:{angle:0,oblique:0}));onChange();setMsg(F?'Texto en la cara '+v+' (giro '+F.rot+'°, oblicuo '+F.obl+'°)':'Texto normal, sin inclinación')};
     }
     if(sel.type==='table'){
       document.getElementById('prop-edit-table-btn')?.addEventListener('click',()=>{
@@ -5209,6 +5238,17 @@ function openTextModal(editingEntity,point,context){
     setTextToggle('text-italic-btn',false);
   }
   document.getElementById('text-unit-badge').textContent=getUnitLabel();
+  {// rev39: cara isométrica del texto
+    const si=document.getElementById('text-iso');
+    if(si){
+      const kOpt=si.querySelector('option[value="keep"]');
+      let v;
+      if(editingEntity){const f=isoFaceOfText(editingEntity);v=f||((editingEntity.angle||textOblique(editingEntity))?'keep':'none')}
+      else v=window.__ftLastIsoText||'none';
+      if(kOpt)kOpt.hidden=v!=='keep';
+      si.value=v;textModalContext.isoInit=v;
+    }
+  }
   document.getElementById('text-modal').classList.add('visible');
   setTimeout(()=>document.getElementById('text-content').focus(),50);
 }
@@ -5227,12 +5267,17 @@ function acceptTextModal(){
   const bold=document.getElementById('text-bold-btn').classList.contains('toggled');
   const italic=document.getElementById('text-italic-btn').classList.contains('toggled');
   const heightBase=toBaseUnit(heightUser);
+  const isoSel=(document.getElementById('text-iso')||{}).value||'none';
+  const isoProps=v=>{const F=ISO_TEXT_FACES[v];return F?{angle:F.rot*Math.PI/180,oblique:F.obl}:{angle:0,oblique:0}};
   if(editingEntity){
-    executeCommand(app.d,new ModifyEntityCommand(app.d,editingEntity.id,{text:textValue,font,height:heightBase,bold,italic}));
+    const np={text:textValue,font,height:heightBase,bold,italic};
+    if(isoSel!=='keep'&&isoSel!==textModalContext.isoInit)Object.assign(np,isoProps(isoSel));
+    executeCommand(app.d,new ModifyEntityCommand(app.d,editingEntity.id,np));
     onChange();
     setMsg('Texto actualizado');
   }else{
     const entity={...baseProps(context.d),type:'text',pos:{...point},text:textValue,font,height:heightBase,bold,italic,angle:0};
+    if(isoSel!=='keep'){window.__ftLastIsoText=isoSel;const ip=isoProps(isoSel);entity.angle=ip.angle;if(ip.oblique)entity.oblique=ip.oblique}
     executeCommand(context.d,new AddEntityCommand(context.d,entity));
     context.onChange();
     context.setMsg('Texto agregado');
@@ -6665,6 +6710,7 @@ function computeEntityBBox(e){
     }
     case'text':{
       const bb=getTextBBox(e);const ang=e.angle||0;
+      if(e.oblique&&typeof textCorners==='function'){let a=Infinity,b=Infinity,c=-Infinity,d=-Infinity;for(const q of textCorners(e)){if(q.x<a)a=q.x;if(q.y<b)b=q.y;if(q.x>c)c=q.x;if(q.y>d)d=q.y}return[a,b,c,d]}
       if(!ang)return[bb.minX,bb.minY,bb.maxX,bb.maxY];
       const ca=Math.cos(ang),sa=Math.sin(ang);let a=Infinity,b=Infinity,c=-Infinity,d=-Infinity;
       for(const q of[[bb.minX,bb.minY],[bb.maxX,bb.minY],[bb.maxX,bb.maxY],[bb.minX,bb.maxY]]){
@@ -8173,6 +8219,7 @@ const CadImport=(function(){
       if(o.lineSpacing)e.lineSpacing=o.lineSpacing;
       if(o.widthFactor&&Math.abs(o.widthFactor-1)>1e-6)e.widthFactor=o.widthFactor;
       if(o.mask)e.mask=true;
+      if(o.oblique&&Math.abs(o.oblique)>1e-6){let ob=((o.oblique+180)%360+360)%360-180;if(det(M)<0)ob=-ob;if(Math.abs(ob)<=85)e.oblique=ob}   // rev39: oblicuo (DXF 51 / \Q)
       emit(e,cm,ctx);
     }
     const measure=opts.measure||((str,font,h,wf)=>str.length*h*0.6*(wf||1));
@@ -8340,7 +8387,7 @@ const CadImport=(function(){
           if((ha!==0||va!==0)&&ha!==3&&ha!==5&&g(11)!==undefined){x=g(11);y=g(21)||0}
           const halign=(ha===1||ha===4)?'center':(ha===2?'right':'left');
           const valign=ha===4?'tmiddle':(va===1?'tbottom':va===2?'tmiddle':va===3?'ttop':'base');
-          emitText(Mo,x,y,str,h,ang,cm,ctx,{halign,valign,widthFactor:wf,font:fontFamilyFor(st.font)});
+          emitText(Mo,x,y,str,h,ang,cm,ctx,{halign,valign,widthFactor:wf,font:fontFamilyFor(st.font),oblique:g(51)||0});
           return idx+1;
         }
         case'MTEXT':{
@@ -8367,7 +8414,7 @@ const CadImport=(function(){
           // definido: los párrafos se alinean a la izquierda dentro del cuadro, salvo código \pqr/\pqc explícito.
           // Verificado en planos reales: el texto parte en el borde izquierdo del cuadro (x − ancho).
           if(col===2&&width>0&&xdict&&!/\\pq[rc]/i.test(rawAll)){x-=width*Math.cos(ang);y-=width*Math.sin(ang);col=0}
-          emitText(M,x,y,str,h,ang,cm,ctx,{halign:col===0?'left':col===1?'center':'right',valign:row===0?'mtop':row===1?'mmiddle':'mbottom',lineSpacing:lsf*5/3,widthFactor:wf,font,mask:(bg&3)!==0});
+          emitText(M,x,y,str,h,ang,cm,ctx,{halign:col===0?'left':col===1?'center':'right',valign:row===0?'mtop':row===1?'mmiddle':'mbottom',lineSpacing:lsf*5/3,widthFactor:wf,font,mask:(bg&3)!==0,oblique:(()=>{const q=/\\Q(-?[0-9.]+)[;]/.exec(rawAll);return q?parseFloat(q[1])||0:0})()});
           return idx+1;
         }
         case'OLE2FRAME':{
@@ -10790,12 +10837,12 @@ getTextBBox=function(e){
   return{minX:e.pos.x+L.x0,minY:e.pos.y+L.y0,maxX:e.pos.x+L.x1,maxY:e.pos.y+L.y1};
 };
 function textCorners(e){
-  const b=getTextBBox(e);const a=e.angle||0,ca=Math.cos(a),sa=Math.sin(a);
-  return[[b.minX,b.minY],[b.maxX,b.minY],[b.maxX,b.maxY],[b.minX,b.maxY]].map(([x,y])=>{const dx=x-e.pos.x,dy=y-e.pos.y;return{x:e.pos.x+dx*ca-dy*sa,y:e.pos.y+dx*sa+dy*ca}});
+  const b=getTextBBox(e);const a=e.angle||0,ca=Math.cos(a),sa=Math.sin(a);const k=Math.tan(textOblique(e)*Math.PI/180);
+  return[[b.minX,b.minY],[b.maxX,b.minY],[b.maxX,b.maxY],[b.minX,b.maxY]].map(([x,y])=>{let dx=x-e.pos.x;const dy=y-e.pos.y;dx+=dy*k;return{x:e.pos.x+dx*ca-dy*sa,y:e.pos.y+dx*sa+dy*ca}});
 }
 const _drawTextEntity0=drawTextEntity;
 drawTextEntity=function(ctx,e,col){
-  if(!isAnchoredText(e)&&!e.mask&&!e.widthFactor&&!e.lineSpacing)return _drawTextEntity0(ctx,e,col);
+  if(!isAnchoredText(e)&&!e.mask&&!e.widthFactor&&!e.lineSpacing&&!textOblique(e))return _drawTextEntity0(ctx,e,col);
   if(!e.text)return;
   const s=textScaleOverride!==null?textScaleOverride:view.scale;
   const hpx=e.height*s;if(hpx<0.8)return;
@@ -10805,6 +10852,7 @@ drawTextEntity=function(ctx,e,col){
   const L=textLayout(e);
   ctx.save();
   ctx.translate(p.x,p.y);ctx.rotate(screenAngle);
+  {const ob=textOblique(e);if(ob)ctx.transform(1,0,-Math.tan(ob*Math.PI/180),1,0,0)}   // rev39: inclinación (oblicuo)
   if(e.mask){
     // Fondo que tapa lo que pasa por detrás del texto (como la "máscara" del CAD)
     ctx.fillStyle=forceWhiteToBlackOverride?'#ffffff':(window.__ftBg||'#1a1f22');
@@ -10823,7 +10871,7 @@ drawTextEntity=function(ctx,e,col){
 const _hitTestEntityPixels9=hitTestEntityPixels;
 hitTestEntityPixels=function(e,wx,wy,tol){
   if(e.type==='hatch'&&e.mask)return false;
-  if(e.type==='text'&&(e.angle||0)!==0)return pointInPolygon(wx,wy,textCorners(e));
+  if(e.type==='text'&&((e.angle||0)!==0||textOblique(e)))return pointInPolygon(wx,wy,textCorners(e));
   return _hitTestEntityPixels9(e,wx,wy,tol);
 };
 const _findNearestEntity9=findNearestEntity;
@@ -10832,7 +10880,7 @@ findNearestEntity=function(wx,wy,entities,tolPixels){
   const list=[];
   for(const e of entities){
     if(e.type==='hatch'&&e.mask){changed=true;continue}            // las máscaras no se eligen con clic
-    if(e.type==='text'&&(e.angle||0)!==0){                          // texto girado: su rectángulo real
+    if(e.type==='text'&&((e.angle||0)!==0||textOblique(e))){        // texto girado o inclinado: su contorno real
       const p={type:'hatch',points:textCorners(e),__src:e};list.push(p);changed=true;continue;
     }
     list.push(e);
@@ -17418,6 +17466,7 @@ function build(d,ver,pl,sinHojas){
   function MTEXT(w,own,e,t,o){
     head(w,'MTEXT',own,e,o);w.g(100,'AcDbMText');w.pt(10,t.at);w.g(40,t.h);w.g(41,0);w.g(71,t.attach||7);w.g(72,1);
     let s=encM(t.str);if(t.wf&&Math.abs(t.wf-1)>1e-6)s='\\W'+(+t.wf.toFixed(4))+';'+s;
+    if(t.obl)s='\\Q'+(+t.obl.toFixed(4))+';'+s;   // rev39: oblicuo en MTEXT
     while(s.length>250){let k=250;if(s[k-1]==='\\')k--;w.g(3,s.slice(0,k));s=s.slice(k)}
     w.g(1,s);w.g(7,t.style||'Arial');if(t.ang)w.g(50,t.ang*180/Math.PI);
     if(t.sp)w.g(44,Math.max(0.25,Math.min(4,t.sp)));
@@ -17436,7 +17485,7 @@ function build(d,ver,pl,sinHojas){
     const va=e.valign;
     if(lines.length===1&&!/^m/.test(va||'')){
       const VA={ttop:3,tmiddle:2,tbottom:1};
-      TEXT(w,own,e,{at:e.pos,str:lines[0],h,ang:e.angle||0,ha,va:VA[va]||0,style:st,wf:e.widthFactor,font:e.font,bold:e.bold,italic:e.italic},o);
+      TEXT(w,own,e,{at:e.pos,str:lines[0],h,ang:e.angle||0,ha,va:VA[va]||0,style:st,wf:e.widthFactor,font:e.font,bold:e.bold,italic:e.italic,obl:(textOblique(e)||0)*Math.PI/180},o);
     }else{
       // Varias líneas: MTEXT. Sin anclaje, el punto es la base de la 1.ª línea → se usa arriba-izquierda
       // desplazando la altura de mayúscula.
@@ -17445,7 +17494,7 @@ function build(d,ver,pl,sinHojas){
       if(row>=0)attach=1+row*3+ha;
       else{const a=e.angle||0;attach=1+ha;at={x:e.pos.x-Math.sin(a)*h,y:e.pos.y+Math.cos(a)*h}}
       const sp=(e.lineSpacing||1.35)/(typeof ISO!=='undefined'?ISO.lineSp:1.667);
-      MTEXT(w,own,e,{at,str:e.text,h,ang:e.angle||0,attach,style:st,wf:e.widthFactor,sp},o);
+      MTEXT(w,own,e,{at,str:e.text,h,ang:e.angle||0,attach,style:st,wf:e.widthFactor,sp,obl:textOblique(e)},o);
     }
   }
 
@@ -18859,7 +18908,7 @@ function ser(d,e,detail){
     case'ellipse':serEllipse(o,e);break;
     case'leader':o.punta=P(e.p1);o.vertices=(e.verts||[]).map(P);o.texto=e.text||'';if(e.height)o.altura=r3(e.height);if(e.asz)o.flecha=r3(e.asz);break;   // rev38
     case'viewport':o.x=r3(e.x);o.y=r3(e.y);o.ancho=r3(e.w);o.alto=r3(e.h);o.escala=scaleLabel(e.scale);o.centro_modelo=P(e.center);break;
-    case'text':o.pos=P(e.pos);o.texto=e.text;o.altura=r3(e.height);if(e.angle)o.angulo_grados=r3(e.angle/DEG);if(e.font)o.fuente=e.font;if(e.halign)o.alineacion=e.halign;break;
+    case'text':o.pos=P(e.pos);o.texto=e.text;o.altura=r3(e.height);if(e.angle)o.angulo_grados=r3(e.angle/DEG);if(e.font)o.fuente=e.font;if(e.halign)o.alineacion=e.halign;if(textOblique(e)){o.oblicuo_grados=r3(textOblique(e));const f=isoFaceOfText(e);if(f)o.cara=f}break;
     case'dimension':{
       o.modo={radiusline:'radio',radial:'radio_directriz',diameter:'diametro'}[e.dimType]||e.dimType;
       for(const k of['p1','p2','p3','p4','center'])if(e[k])o[k==='p3'?'posicion':k]=P(e[k]);
@@ -19303,6 +19352,7 @@ function makeEntity(d,s,i,ctx){
       const e={...base,type:'text',pos:pt(s.pos,w+'.pos'),text:txt,font:s.fuente||(d.cfg&&d.cfg.textFont)||'Arial',height:num(s.altura,w+'.altura',{pos:true}),bold:!!s.negrita,italic:!!s.cursiva,angle:(+s.angulo_grados||0)*DEG};
       const al=s.alineacion?String(s.alineacion).toLowerCase():'';
       if(al){const map={izquierda:'left',centro:'center',derecha:'right',left:'left',center:'center',right:'right'};if(!map[al])throw new IaError(w+'.alineacion: izquierda, centro o derecha');e.halign=map[al];e.valign=s.valign||'tbottom'}
+      Object.assign(e,textoIso(s,w));
       return e;
     }
     case'cota':case'dimension':{
@@ -19382,6 +19432,20 @@ OPS.dibujar=async a=>{
   return out;
 };
 
+// rev39: texto sobre una cara isométrica ("cara": superior, izquierda o derecha) o con inclinación
+// propia ("oblicuo_grados", −85 a 85, como el ángulo oblicuo de AutoCAD). La cara fija giro y oblicuo;
+// "angulo_grados" junto con "cara" no se mezcla (manda la cara).
+function textoIso(s,w){
+  const o={};
+  if(hayValor(s.cara)){
+    const c=String(s.cara).toLowerCase();
+    if(c==='normal'||c==='ninguna'||c==='plana')return{angle:hayValor(s.angulo_grados)?num(s.angulo_grados,w+'.angulo_grados')*DEG:0,oblique:0};
+    const F=ISO_TEXT_FACES[c];if(!F)throw new IaError(w+'.cara (texto): superior, izquierda, derecha o normal');
+    return{angle:F.rot*DEG,oblique:F.obl};
+  }
+  if(hayValor(s.oblicuo_grados)){const v=num(s.oblicuo_grados,w+'.oblicuo_grados');if(Math.abs(v)>85)throw new IaError(w+'.oblicuo_grados: entre −85 y 85');o.oblique=v}
+  return o;
+}
 // --- Modificar ---
 function propsFor(d,e,p,w){
   const np={};
@@ -19394,6 +19458,7 @@ function propsFor(d,e,p,w){
       if(p.texto!==undefined){if(!String(p.texto).trim())throw new IaError(w+'.texto vacío');np.text=String(p.texto)}
       if(p.altura!==undefined)np.height=num(p.altura,w+'.altura',{pos:true});
       if(p.angulo_grados!==undefined)np.angle=num(p.angulo_grados,w+'.angulo_grados')*DEG;
+      Object.assign(np,textoIso(p,w));
       if(p.negrita!==undefined)np.bold=!!p.negrita;if(p.cursiva!==undefined)np.italic=!!p.cursiva;
       if(p.fuente!==undefined)np.font=String(p.fuente);
       if(p.pos!==undefined)np.pos=pt(p.pos,w+'.pos');
@@ -19511,7 +19576,27 @@ function selEnts(d,s,w,info){
   if(!out.length)throw new IaError(w+': ninguna figura cumple esa capa o zona'+(list.length?' (las que hay están en capas bloqueadas)':''));
   return out;
 }
+// rev39 (N°16): estando en una hoja, si los ids pedidos son del MODELO (y ninguno de la hoja), la orden se hace en el
+// modelo y se vuelve a la hoja. Antes respondía que la figura no existía.
 OPS.modificar=async a=>{
+  const d=app.d;
+  if(inLayout()&&d._ms&&Array.isArray(a.acciones)){
+    const pedidos=[];for(const s of a.acciones)if(s&&Array.isArray(s.ids))for(const x of s.ids)pedidos.push(+x);
+    if(pedidos.length){
+      const enHoja=new Set(d.entities.map(e=>e.id)),enModelo=new Set(d._ms.entities.map(e=>e.id));
+      const deHoja=pedidos.filter(x=>enHoja.has(x)),deModelo=pedidos.filter(x=>!enHoja.has(x)&&enModelo.has(x));
+      if(deModelo.length&&deHoja.length)throw new IaError('Los ids mezclan figuras de la hoja ('+deHoja.join(', ')+') y del modelo ('+deModelo.join(', ')+'): haga dos llamadas');
+      if(deModelo.length&&deModelo.length===pedidos.length){
+        docWrite(a);
+        const volver=d.space;setSpace('model',true);
+        try{const r=await modificarAqui({...a,revision:undefined});return{...r,espacio_usado:'modelo (se volvió a la hoja)'}}
+        finally{if(app.d===d){setSpace(volver,true);try{invalidateEntitiesCache();onChange();renderSpaceTabs()}catch(e){}}}
+      }
+    }
+  }
+  return modificarAqui(a);
+};
+async function modificarAqui(a){
   const d=docWrite(a);
   const acc=a.acciones;
   if(!Array.isArray(acc)||!acc.length)throw new IaError('Falta "acciones": lista de {accion: mover|copiar|rotar|escalar|espejo|borrar|capa|propiedades|unidad_cotas, ...}');
@@ -20190,7 +20275,7 @@ const H_USO={
   refline:'{"punto":origen} → {"dialogo":{"pulsar":["45"]}} (0, 45, 90, 135, 180, 225, 270 o 315). Otro ángulo: {"dialogo":{"pulsar":["angle-free"]}} y {"dialogo":{"campos":{"custom-angle":30},"pulsar":["aceptar"]}}.',
   revcloud:'Dos esquinas. Contorno libre: primer paso con "shift":true, más puntos y {"enter":true}.',
   leader:'{"punto":punta de la flecha}, {"punto":donde va el texto} (se abre el cuadro; con "shift":true en el 2º agrega un quiebre y sigue) → {"dialogo":{"campos":{"ldr-text":"…","ldr-h":altura,"ldr-a":flecha},"pulsar":["aceptar"]}}.',
-  text:'{"punto"} → {"dialogo":{"campos":{"text-content":"…","text-height":h,"text-justify":"left|base"},"pulsar":["aceptar"]}}. text-justify: left|base, center|base, right|base, center|tmiddle, left|tmiddle o right|tmiddle (también vale solo left, center o right = sobre la línea base).',
+  text:'{"punto"} → {"dialogo":{"campos":{"text-content":"…","text-height":h,"text-justify":"left|base"},"pulsar":["aceptar"]}}. text-justify: left|base, center|base, right|base, center|tmiddle, left|tmiddle o right|tmiddle (también vale solo left, center o right = sobre la línea base). text-iso: none (normal), superior, izquierda o derecha = el texto toma el giro y la inclinación de esa cara isométrica (también "cara" en ft_dibujar y en ft_modificar propiedades, y "oblicuo_grados" para una inclinación propia).',
   table:'{"punto"} → {"dialogo":{"campos":{"table-rows":n,"table-cols":n,"table-colwidth":mm,"table-rowheight":mm,"table-fontsize":mm},"pulsar":["aceptar"]}}. Para llenar celdas use la herramienta "editar".',
   hatch:'{"clic"} DENTRO de la zona cerrada (o "seleccion" de figuras cerradas) → {"dialogo":{"campos":{"hatch-angle":grados,"hatch-spacing":mm},"pulsar":["lines","aceptar"]}}. Opción gap. Varias zonas: clic con "shift":true y {"enter":true}.',
   offset:'{"opcion":"distance","valor":d}, {"clic":sobre la figura}, {"clic":hacia qué lado}. Opciones through, erase.',
@@ -20429,6 +20514,7 @@ OPS.herramienta=async a=>{
   const g={unit:unitsSettings.unitType,ang:unitsSettings.angleFormat,ortho:app.orthoMode,scale:view.scale,ox:view.offsetX,oy:view.offsetY,
     capa:d.activeLayerId,sel:(d.selection||[]).slice(),ultima:app.lastToolId,setMsg};
   const h0=d.history[d.history.length-1],fut0=(d.future||[]).slice();
+  const rev0=revOf(d);   // rev39: si la llamada se rechaza, la revisión vuelve a la de antes (no cambió nada)
   const mensajes=[],avisos=[];let paso=-1,opcIni=null,cuadro=null,pendiente=null,out;
   const bb=bboxOf(d.entities);
   const diag=bb?Math.hypot(bb.ancho,bb.alto):0;
@@ -20517,6 +20603,7 @@ OPS.herramienta=async a=>{
     d.future=fut0;
     if(d.mk&&d.mk.items&&d.mk.items.length!==marcasAntes.length)d.mk.items=marcasAntes.map(t=>JSON.parse(t));
     invalidateEntitiesCache();
+    revs.set(d,rev0);
     const msg=String(e&&e.message||e);
     const err=new IaError(msg+(msg.startsWith('pasos[')||paso<0?'':' (en pasos['+paso+'])')+'. No se cambió nada en el dibujo.',e&&e.extra);
     if(!(e instanceof IaError))console.error('[IA]',e);
