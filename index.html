@@ -10463,6 +10463,24 @@ function detectRegionAt(pt){
   }
   return null;
 }
+// rev39 (N°8): si no se encuentra una zona cerrada con la tolerancia automática, se reintenta cerrando
+// aberturas de hasta 0,02 / 0,05 / 0,1 mm (arcos que casi se tocan por redondeo) y se avisa cuánto se cerró.
+// Con una tolerancia puesta a mano (Opciones del achurado o tolerancia_huecos de la IA) no se reintenta.
+const _detectRegionAt0=detectRegionAt;
+detectRegionAt=function(pt){
+  const r=_detectRegionAt0(pt);
+  if(r||window.__hatchGap)return r;
+  const old=window.__hatchGap;
+  try{
+    for(const g of[0.02,0.05,0.1]){
+      window.__hatchGap=g;
+      const r2=_detectRegionAt0(pt);
+      if(r2&&r2.error)return r2;
+      if(r2&&r2.ring){r2.gapUsed=g;return r2}
+    }
+  }finally{window.__hatchGap=old}
+  return r;
+};
 const HT0=HatchTool.prototype.onMouseDown;
 HatchTool.prototype.getPrompt=function(){
   const sel=getSingleHatchableSelection();
@@ -10476,7 +10494,7 @@ HatchTool.prototype.onMouseDown=function(w,c){
   if(r&&r.ring){
     const pseudo={type:'polyline',points:[...r.ring.map(p=>({...p})),{...r.ring[0]}],__holes:r.holes.map(h=>h.map(p=>({...p})))};
     this.region=r;openHatchModal(pseudo,c);
-    c.setMsg('Contorno encontrado'+(r.holes.length?` (con ${r.holes.length} isla(s) que quedan sin achurar)`:'')+' · elija el patrón');
+    c.setMsg('Contorno encontrado'+(r.holes.length?` (con ${r.holes.length} isla(s) que quedan sin achurar)`:'')+(r.gapUsed?` · se cerraron aberturas de hasta ${r.gapUsed} mm`:'')+' · elija el patrón');
     return;
   }
   HT0.call(this,w,c);
@@ -11729,7 +11747,7 @@ HatchTool.prototype.openFor=function(r,c){
   const pseudo={type:'polyline',points:[...r.ring.map(p=>({...p})),{...r.ring[0]}],__holes:r.holes.map(h=>h.map(p=>({...p})))};
   this.region=r;openHatchModal(pseudo,c);
   const n=1+(this.zones?this.zones.length:0);
-  c.setMsg((n>1?`${n} zonas`:'Contorno encontrado')+(r.holes.length?` (con ${r.holes.length} isla(s) sin achurar)`:'')+' · elija el patrón');
+  c.setMsg((n>1?`${n} zonas`:'Contorno encontrado')+(r.holes.length?` (con ${r.holes.length} isla(s) sin achurar)`:'')+(r.gapUsed?` · se cerraron aberturas de hasta ${r.gapUsed} mm`:'')+' · elija el patrón');
   const b=document.getElementById('hatch-add-zone');if(b)b.textContent=n>1?`➕ Sumar otra zona (${n})`:'➕ Sumar otra zona';
 };
 HatchTool.prototype.onEnter=function(c){
@@ -11794,7 +11812,17 @@ document.getElementById('hatch-cancel').addEventListener('click',()=>{const t=ap
     baseProps=function(d){const o=_bp(d);o.color=col;return o};
     try{return _createHatchBase()}finally{baseProps=_bp}
   };
-  document.getElementById('hatch-accept').onclick=createHatch;
+  // rev39 (N°9): antes este onclick reemplazaba al que ponía las ISLAS de la zona encontrada con clic,
+  // y el achurado principal (la 1.ª zona) salía sin su isla. Ahora se conservan.
+  document.getElementById('hatch-accept').onclick=()=>{
+    const ent=hatchModalContext&&hatchModalContext.entity;const holes=ent&&ent.__holes;
+    const before=app.d.entities.length;
+    createHatch();
+    if(holes&&holes.length&&app.d.entities.length>before){
+      const h=app.d.entities[app.d.entities.length-1];
+      if(h.type==='hatch'){h.holes=holes.map(r=>r.map(p=>({x:p.x,y:p.y})));invalidateEntitiesCache();onChange()}
+    }
+  };
 }
 
 // =====================================================================================
@@ -19213,6 +19241,7 @@ function hatchesAtPoints(d,s,i,ctx,avisos){
       const r=detectRegionAt(p);
       if(r&&r.error)throw new IaError(w+': '+r.error);
       if(!r||!r.ring)throw new IaError(w+': no hay una zona cerrada alrededor de ['+r3(p.x)+', '+r3(p.y)+']. Revise que el contorno esté cerrado (puede usar tolerancia_huecos, en mm, para cerrar aberturas pequeñas) o entregue el "contorno" del achurado explícitamente');
+      if(r.gapUsed)avisos.push(w+': el contorno en ['+r3(p.x)+', '+r3(p.y)+'] tenía aberturas; se cerraron automáticamente las de hasta '+r.gapUsed+' mm');
       let tx=[];try{tx=hatchTextsInside(r)}catch(err){}
       if(tx.length)avisos.push(w+': la zona en ['+r3(p.x)+', '+r3(p.y)+'] contiene textos del plano (por ejemplo "'+tx[0]+'"): si el contorno tiene una abertura, el achurado puede haberse escapado a otras zonas. Revise con ft_captura');
       const e=hatchEnt(mk(),r.ring.map(q=>({x:q.x,y:q.y})),r.holes.map(h=>h.map(q=>({x:q.x,y:q.y}))),st);
