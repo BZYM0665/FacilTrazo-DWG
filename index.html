@@ -22601,6 +22601,62 @@ computeDimensionGeom=function(e){
   }
   return g;
 };
+// rev39 (N°6): cotas de radio y diámetro ASOCIATIVAS en el mismo espacio (modelo u hoja): quedan
+// ligadas a su círculo o arco (e.circRef) y siguen sus cambios de centro y radio (Propiedades, IA,
+// escalar, mover, estirar…). Se recalculan cada vez que cambia el dibujo, así que deshacer el cambio
+// del círculo también devuelve la cota. Si se edita la cota misma (su centro o radio), se suelta.
+(function(){
+  const ROUND={radial:1,radiusline:1,diameter:1};
+  const eqP=(a,b)=>a&&b&&Math.abs(a.x-b.x)<1e-7&&Math.abs(a.y-b.y)<1e-7;
+  const isRoundDim=e=>e&&e.type==='dimension'&&ROUND[e.dimType]&&e.center&&e.radius>0&&!e.assoc;
+  function findCirc(list,e){
+    for(const c of list)if((c.type==='circle'||c.type==='arc')&&c.center&&eqP(c.center,e.center)&&Math.abs(c.radius-e.radius)<Math.max(1e-6,e.radius*1e-9))return c;
+    return null;
+  }
+  function link(list,e){const c=findCirc(list,e);if(c){e.circRef=c.id;e.circLast={x:c.center.x,y:c.center.y,r:c.radius}}else e.circRef=0}
+  function syncList(list){
+    if(!list||!list.length)return false;
+    let M=null,changed=false;
+    for(const e of list){
+      if(!isRoundDim(e))continue;
+      if(e.circRef===undefined){link(list,e);continue}       // cotas de antes: se ligan una vez
+      if(!(e.circRef>0))continue;
+      if(!M){M=new Map();for(const x of list)M.set(x.id,x)}
+      const c=M.get(e.circRef);
+      if(!c||(c.type!=='circle'&&c.type!=='arc')||!c.center||!(c.radius>0))continue;
+      const L=e.circLast;
+      const dimIsCirc=eqP(e.center,c.center)&&Math.abs(e.radius-c.radius)<1e-9;
+      if(dimIsCirc){if(!L||!eqP(L,c.center)||Math.abs(L.r-c.radius)>1e-9)e.circLast={x:c.center.x,y:c.center.y,r:c.radius};continue}
+      const dimIsLast=L&&eqP(e.center,L)&&Math.abs(e.radius-L.r)<1e-9;
+      if(!dimIsLast){const c2=findCirc(list,e);if(c2){e.circRef=c2.id;e.circLast={x:c2.center.x,y:c2.center.y,r:c2.radius}}else{e.circRef=-1;delete e.circLast}continue}   // copiada con su círculo: se liga a la copia; editada sola: queda suelta
+      const oc={x:L.x,y:L.y},or=L.r,nc={x:c.center.x,y:c.center.y},nr=c.radius;
+      const onC=p=>{let dx=p.x-oc.x,dy=p.y-oc.y;const l=Math.hypot(dx,dy);if(l<1e-12)return{x:nc.x+nr,y:nc.y};return{x:nc.x+dx/l*nr,y:nc.y+dy/l*nr}};
+      const keep=p=>{let dx=p.x-oc.x,dy=p.y-oc.y;const l=Math.hypot(dx,dy);if(l<1e-12)return{...nc};const nl=l>or?l-or+nr:l*nr/or;return{x:nc.x+dx/l*nl,y:nc.y+dy/l*nl}};
+      if(e.p1)e.p1=onC(e.p1);
+      if(e.p2)e.p2=keep(e.p2);
+      if(e.textAt)e.textAt=keep(e.textAt);
+      e.center=nc;e.radius=nr;e.circLast={x:nc.x,y:nc.y,r:nr};changed=true;
+    }
+    return changed;
+  }
+  let busy=false;
+  window.__ftSyncRoundDims=function(d){
+    d=d||(typeof app!=='undefined'&&app.d);if(!d||busy)return false;
+    busy=true;
+    try{
+      let ch=syncList(d.entities);
+      if(d._ms&&d._ms.entities&&d._ms.entities!==d.entities)ch=syncList(d._ms.entities)||ch;
+      return ch;
+    }catch(err){console.warn('Cotas asociativas de radio/diámetro:',err);return false}
+    finally{busy=false}
+  };
+  const _inv=invalidateEntitiesCache;
+  invalidateEntitiesCache=function(){
+    const r=_inv.apply(this,arguments);
+    if(!busy&&typeof app!=='undefined'&&app.d){if(window.__ftSyncRoundDims(app.d))_inv.apply(this,arguments)}
+    return r;
+  };
+})();
 
 // ---------- El cuadrito del número ----------
 function dimTextGrip(e){
