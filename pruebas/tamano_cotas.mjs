@@ -12,6 +12,8 @@ const px=await p.evaluate(()=>{zoomExtents();return dimSettings.textHeight*view.
 await p.dibujar(rect(0,0,12000,8000));await p.evaluate(()=>{setTool('select');setTool('dimhoriz')});igual((await S()).esc,50,'el dibujo crece: se ajusta al volver a acotar');
 await p.limpio();await p.dibujar(rect(0,0,3000,1000),cota(0,3000,-200));igual((await S()).esc,15,'la IA dibuja figura y cota en la misma orden');
 await p.limpio();await p.dibujar(...[0,1,2,3,4,5,6,7,8,9].map(i=>rect(i*300,0,60,60)));await p.evaluate(()=>setTool('dimhoriz'));igual((await S()).alto,2,'diez bloques chicos separados: cuenta el más grande, no el largo de la fila');
+await p.limpio();const [rr]=await p.dibujar(rect(0,0,1200,600),cota(0,1200,-120));igual((await S()).esc,5,'1200 × 600: 1:5');
+await p.mod({accion:'escalar',ids:[rr],centro:[0,0],factor:3});igual((await S()).esc,15,'escalar la figura ya acotada: el tamaño se ajusta solo');await p.deshacer();igual((await S()).esc,5,'y vuelve al deshacer');
 titulo('Con hoja');
 await p.limpio();await p.dibujar(rect(0,0,3000,1000),cota(0,3000,-200));
 let r=await p.op('hojas',{accion:'crear',nombre:'A3',papel:'A3',orientacion:'horizontal'});if(!r.ok)console.log(r);
