@@ -40,6 +40,7 @@ await p.evaluate(id=>{app.d.selection=[id];onChange()},h);await p.click('#prop-d
 await p.deshacer(2);igual([(await p.cota(h)).t,(await p.cota(h)).est],['100','ligada'],'deshacer todo');
 let R=await p.ia('modificar',{acciones:[{accion:'escalar',ids:[h],centro:[0,0],factor:2}]});ok(R.ok&&/sueltas de su figura/.test(JSON.stringify(R.result.avisos||'')),'la IA recibe el aviso');await p.deshacer();
 R=await p.ia('modificar',{acciones:[{accion:'escalar',ids:[r],centro:[0,0],factor:2}]});ok(R.ok&&!R.result.avisos,'escalar la figura no da aviso');await p.deshacer();
+R=await p.ia('herramienta',{herramienta:'escalar',seleccion:[h],pasos:[{punto:[0,0]},{valor:0.8}]});ok(R.ok&&/sueltas de su figura/.test(JSON.stringify(R.result.avisos||'')),'la IA recibe el aviso también al usar la herramienta Escalar');await p.deshacer();
 R=await p.op('leer',{ids:[h]});ok(/"ligada":"ligada"/.test(JSON.stringify(R.r)),'leer informa si está ligada');
 
 for(const[f,t]of[[0.8,'80'],[0.5,'50']]){await p.mod({accion:'escalar',ids:[h],centro:[0,0],factor:f});c=await p.cota(h);igual([c.t,c.est],[t,'suelta'],'escalar la cota sola x'+f+' (el punto cae sobre el mismo lado): también avisa');await p.deshacer();igual((await p.cota(h)).est,'ligada','deshacer')}
